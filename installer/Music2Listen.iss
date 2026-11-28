@@ -7,7 +7,7 @@
 ; Python environment) is done by install.ps1 -RuntimeOnly, run hidden at the end of setup.
 
 #define AppName      "Music2Listen"
-#define AppVersion   "3.3.2"
+#define AppVersion   "3.5.3"
 #define AppPublisher "Code4Food"
 #define AppExeArgs   "--window"
 
@@ -58,6 +58,8 @@ Source: "..\jobs.py";          DestDir: "{app}"; Flags: ignoreversion
 Source: "..\media.py";         DestDir: "{app}"; Flags: ignoreversion
 Source: "..\updater.py";       DestDir: "{app}"; Flags: ignoreversion
 Source: "..\captions.py";      DestDir: "{app}"; Flags: ignoreversion
+Source: "..\id3lite.py";       DestDir: "{app}"; Flags: ignoreversion
+Source: "..\library.py";       DestDir: "{app}"; Flags: ignoreversion
 Source: "..\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md";        DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ARCHITECTURE.md";  DestDir: "{app}"; Flags: ignoreversion

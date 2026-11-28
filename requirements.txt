@@ -1,5 +1,4 @@
 flask>=3.0
-mutagen>=1.47      # extra MP3 properties (Comments, source URL)
 # [default] pulls in yt-dlp-ejs, needed for current YouTube downloads.
 # YouTube changes often: update regularly with  pip install -U "yt-dlp[default]"
 yt-dlp[default]>=2025.11.12

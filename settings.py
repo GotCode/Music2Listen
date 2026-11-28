@@ -28,7 +28,7 @@ def defaults() -> dict:
         "format": "mp3",
         "bitrate": config.DEFAULT_BITRATE,
         "video_bitrate": 0,
-        "author": config.DEFAULT_AUTHOR,
+        "owner": config.DEFAULT_OWNER,
         "lyrics": True,
         "cover": True,
         "subfolder": True,
@@ -86,8 +86,8 @@ def validate(data: dict, base: dict) -> dict:
         out["bitrate"] = _int_choice(data["bitrate"], config.ALLOWED_BITRATES, "MP3 bitrate (kbps)")
     if "video_bitrate" in data:
         out["video_bitrate"] = _int_choice(data["video_bitrate"], VIDEO_BITRATES, "Video bitrate (kbps)")
-    if "author" in data:
-        out["author"] = clean_text(data["author"], config.DEFAULT_AUTHOR)
+    if "owner" in data:
+        out["owner"] = clean_text(data["owner"], config.DEFAULT_OWNER)
     for key in ("lyrics", "cover", "subfolder", "autosave"):
         if key in data:
             if not isinstance(data[key], bool):
@@ -105,6 +105,8 @@ def load() -> dict:
         return current
     if not isinstance(stored, dict):
         return current
+    if "owner" not in stored and "author" in stored:      # renamed in 3.4 (Author -> Owner)
+        stored["owner"] = stored["author"]
     for key in current:
         if key in stored:
             try:

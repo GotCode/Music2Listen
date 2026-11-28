@@ -20,24 +20,44 @@ def _read_limited(ydl, url: str, limit: int) -> bytes:
     return data
 
 
-def fetch_cover(ydl, info: dict, work_dir: Path) -> Path | None:
-    """Download the video's thumbnail (its main image) and convert it to JPEG."""
+def cover_candidates(info: dict) -> list[str]:
+    """Every picture URL worth trying, best first, ending with YouTube's standard sizes
+    (hqdefault exists for virtually every video)."""
     thumbs = [t for t in (info.get("thumbnails") or []) if t.get("url")]
-    thumbs.sort(key=lambda t: ("maxresdefault" in t["url"],
-                               t.get("preference") or 0, t.get("width") or 0), reverse=True)
-    if not thumbs and info.get("thumbnail"):
-        thumbs = [{"url": info["thumbnail"]}]
-    for t in thumbs[:4]:
+    thumbs.sort(key=lambda t: (t.get("preference") if t.get("preference") is not None else -1000,
+                               t.get("width") or 0, t.get("height") or 0), reverse=True)
+    urls = [info["thumbnail"]] if info.get("thumbnail") else []
+    urls += [t["url"] for t in thumbs]
+    vid = info.get("id")
+    if vid:
+        urls += [f"https://i.ytimg.com/vi/{vid}/{name}.jpg"
+                 for name in ("maxresdefault", "sddefault", "hqdefault", "mqdefault")]
+    seen, ordered = set(), []
+    for u in urls:
+        if u not in seen:
+            seen.add(u)
+            ordered.append(u)
+    return ordered
+
+
+def fetch_cover(ydl, info: dict, work_dir: Path) -> Path | None:
+    """Download the video's picture (thumbnail) and convert it to JPEG.
+
+    Tries the candidates in order until one works: the largest sizes often don't exist
+    for a video (HTTP 404), so stopping early would leave songs without cover art.
+    """
+    for n, url in enumerate(cover_candidates(info)[:20]):
         try:
-            raw = work_dir / "thumb.src"
-            raw.write_bytes(_read_limited(ydl, t["url"], config.MAX_COVER_BYTES))
+            raw = work_dir / f"thumb{n}.src"
+            raw.write_bytes(_read_limited(ydl, url, config.MAX_COVER_BYTES))
             jpg = work_dir / "cover.jpg"
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
                             "-i", str(raw), "-frames:v", "1", "-q:v", "2", str(jpg)],
                            check=True, capture_output=True, timeout=60)
             if jpg.is_file() and jpg.stat().st_size > 0:
                 return jpg
-        except Exception:  # noqa: BLE001 - try the next size
+        except Exception as exc:  # noqa: BLE001 - try the next one
+            print(f"cover: {url} failed: {str(exc)[:120]}")
             continue
     return None
 
@@ -113,51 +133,66 @@ def encode_mp3(src: Path, out: Path, bitrate: int, tags: dict, cover: Path | Non
 
 
 def make_mp4(src: Path, out: Path, tags: dict, video_kbps: int, audio_kbps: int,
-             duration=None, on_progress=None, is_cancelled=None) -> None:
-    """MP4 with tags. video_kbps=0 keeps the original streams (fast remux);
+             duration=None, on_progress=None, is_cancelled=None, cover: Path | None = None) -> None:
+    """MP4 with tags and cover art. video_kbps=0 keeps the original streams (fast remux);
     otherwise re-encodes to H.264 at that bitrate + AAC at audio_kbps."""
-    args = ["-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1"]
+    args = ["-i", str(src)]
+    if cover:
+        args += ["-i", str(cover)]
+    args += ["-map", "0:v:0", "-map", "0:a:0?"]
+    if cover:
+        args += ["-map", "1:v:0"]
+    args += ["-map_metadata", "-1"]
     if video_kbps:
-        args += ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-                 "-b:v", f"{video_kbps}k", "-maxrate", f"{int(video_kbps * 1.5)}k",
-                 "-bufsize", f"{video_kbps * 2}k",
+        args += ["-c:v:0", "libx264", "-preset", "veryfast", "-pix_fmt:v:0", "yuv420p",
+                 "-b:v:0", f"{video_kbps}k", "-maxrate:v:0", f"{int(video_kbps * 1.5)}k",
+                 "-bufsize:v:0", f"{video_kbps * 2}k",
                  "-c:a", "aac", "-b:a", f"{audio_kbps}k"]
     else:
-        args += ["-c", "copy"]
+        args += ["-c:v:0", "copy", "-c:a", "copy"]
+    if cover:                                   # cover picture = MP4 artwork (covr)
+        args += ["-c:v:1", "copy", "-disposition:v:1", "attached_pic"]
     mp4_tags = {k: v for k, v in tags.items() if k not in ("publisher", "encoded_by")}
     args += _metadata_args(mp4_tags) + ["-movflags", "+faststart", str(out)]
-    run_ffmpeg(args, duration, on_progress, is_cancelled,
-               timeout=config.VIDEO_ENCODE_TIMEOUT_SEC if video_kbps else config.FFMPEG_TIMEOUT_SEC)
+    try:
+        run_ffmpeg(args, duration, on_progress, is_cancelled,
+                   timeout=config.VIDEO_ENCODE_TIMEOUT_SEC if video_kbps else config.FFMPEG_TIMEOUT_SEC)
+    except FFmpegCancelled:
+        raise
+    except RuntimeError:
+        if not cover:
+            raise
+        # an unusual source that can't carry a cover: make the MP4 without it
+        make_mp4(src, out, tags, video_kbps, audio_kbps, duration, on_progress, is_cancelled, cover=None)
+        return
     if not out.is_file():
         raise RuntimeError("MP4 creation failed")
 
 
-def add_extra_frames(path: Path, comment: str, source_url: str) -> None:
-    """Optional: Windows 'Comments' (COMM) and source URL (WOAS) via mutagen, if installed."""
+def add_id3_extras(path: Path, source_url: str, lyrics: str | None) -> None:
+    """Frames FFmpeg can't write properly: real lyrics (USLT) and the video link (WOAS,
+    used later to add missing cover art)."""
     try:
-        from mutagen.id3 import COMM, ID3, WOAS
-        tags = ID3(str(path))
-        tags.add(COMM(encoding=1, lang="eng", desc="", text=[comment]))
-        tags.add(WOAS(url=source_url))
-        tags.save(str(path), v2_version=3)
-    except Exception:  # noqa: BLE001 - nice-to-have only
-        pass
+        import id3lite
+        add = [("WOAS", id3lite.woas_body(source_url))]
+        if lyrics:
+            add.append(("USLT", id3lite.uslt_body(lyrics[:20000])))
+        id3lite.update_file(path, add=add, drop=id3lite.is_ffmpeg_lyrics)
+    except Exception as exc:  # noqa: BLE001 - nice-to-have only
+        print(f"extra tags skipped: {exc}")
 
 
-def build_tags(*, title: str, author: str, album: str, channel: str, source_url: str,
-               lyrics: str | None, track: str | None) -> dict:
+def build_tags(*, title: str, owner: str, album: str, channel: str, track: str | None) -> dict:
     """Values shown in Windows File Explorer > Properties > Details."""
     return {
         "title": title,                       # Title
-        "artist": author,                     # Contributing artists
-        "album_artist": author,               # Album artist
+        "artist": owner,                      # Contributing artists
+        "album_artist": owner,                # Album artist
         "album": album,                       # Album
         "date": date.today().isoformat(),     # Year (today)
         "track": track,                       # #
         "publisher": channel,                 # Publisher (YouTube channel)
         "encoded_by": config.ENCODED_BY,      # Encoded by
-        "comment": f"Source: {source_url}",
-        "lyrics": (lyrics or "")[:20000],     # embedded lyrics (USLT)
     }
 
 

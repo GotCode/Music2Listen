@@ -25,6 +25,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 import config
 import desktop
+import library
 import media
 import settings
 from jobs import base_opts, friendly_error, jobs, with_self_healing
@@ -147,7 +148,7 @@ def info():
         ids = [e["video_id"] for e in entries]
         return jsonify(
             type="playlist", list_id=target["list_id"], title=data.get("title"),
-            uploader=data.get("uploader"), count=len(entries), entries=entries[:50],
+            uploader=data.get("uploader"), count=len(entries), entries=entries,
             video_id=target["video_id"] or (ids[0] if ids else None),
             start_index=ids.index(target["video_id"]) if target["video_id"] in ids else 0,
             folder=sanitize_filename(data.get("title") or target["list_id"], 100), notes=notes)
@@ -248,6 +249,12 @@ def pick_folder():
     return jsonify(path=chosen)
 
 
+@app.post("/api/fix-songs")
+def fix_songs():
+    s = settings.load()
+    return jsonify(library.fix_saved_songs({s["save_dir"], str(config.DOWNLOAD_DIR)}, save_jpg=s["cover"]))
+
+
 @app.post("/api/repair-permissions")
 def repair_permissions():
     s = settings.load()
@@ -335,11 +342,16 @@ def main() -> None:
 
     print(f"{config.APP_NAME} {config.VERSION} running at {url}")
     print(f"Files will be saved to: {settings.load()['save_dir']}")
-    # One quick background pass that fixes files earlier versions saved with owner-only permissions
-    if sys.platform == "win32":
-        dirs = {settings.load()["save_dir"], str(config.DOWNLOAD_DIR)}
-        threading.Thread(target=lambda: print(f"Permission repair: fixed {desktop.repair_permissions(dirs)} file(s)"),
-                         daemon=True).start()
+    # Background maintenance of earlier saves: fix owner-only permissions (Windows), then
+    # add missing cover art / clear comments in MP3s made by Music2Listen.
+    def maintenance() -> None:
+        time.sleep(5)
+        s = settings.load()
+        dirs = {s["save_dir"], str(config.DOWNLOAD_DIR)}
+        if sys.platform == "win32":
+            print(f"Permission repair: fixed {desktop.repair_permissions(dirs)} file(s)")
+        print(f"Saved songs: {library.fix_saved_songs(dirs, save_jpg=s['cover'])}")
+    threading.Thread(target=maintenance, daemon=True).start()
     if args.window:
         lifecycle.start_watchdog()
     else:

@@ -282,11 +282,12 @@ class JobStore:
                     title = info.get("title") or video_id
                     self._item(jid, idx, title=title)
                     ydl.process_ie_result(info, download=True)
-                    cover = lyrics = None
-                    if opts["cover"]:
-                        cover = media.fetch_cover(ydl, info, tmp)
-                        if not cover:
-                            warnings.append("no cover image")
+                    lyrics = None
+                    # The video's image is ALWAYS embedded as the song's artwork; the "cover"
+                    # option only decides whether a separate <title>.jpg is saved as well.
+                    cover = media.fetch_cover(ydl, info, tmp)
+                    if not cover:
+                        warnings.append("no cover image")
                     if opts["lyrics"]:
                         try:
                             lyrics = media.fetch_lyrics(ydl, info)
@@ -306,22 +307,21 @@ class JobStore:
 
             channel = info.get("uploader") or info.get("channel") or ""
             duration = info.get("duration")
-            tags = media.build_tags(title=title, author=opts["author"],
-                                    album=album or channel or title, channel=channel,
-                                    source_url=src, lyrics=lyrics, track=track)
+            tags = media.build_tags(title=title, owner=opts["owner"],
+                                    album=album or channel or title, channel=channel, track=track)
             prog = lambda p: self._set(jid, progress=p)  # noqa: E731
             made: dict[str, Path] = {}
             if want_video:
                 self._set(jid, phase="encoding video" if opts["video_bitrate"] else "converting", progress=0)
                 made[".mp4"] = tmp / "out.mp4"
                 media.make_mp4(downloaded, made[".mp4"], tags, opts["video_bitrate"], opts["bitrate"],
-                               duration, prog, cancelled)
+                               duration, prog, cancelled, cover=cover)
             if want_mp3:
                 self._set(jid, phase="converting", progress=0)
                 made[".mp3"] = tmp / "out.mp3"
                 media.encode_mp3(downloaded, made[".mp3"], opts["bitrate"], tags, cover,
                                  duration, prog, cancelled)
-                media.add_extra_frames(made[".mp3"], f"Source: {src}\nChannel: {channel}", src)
+                media.add_id3_extras(made[".mp3"], src, lyrics)
 
             out_dir.mkdir(parents=True, exist_ok=True)
             with self._save_lock:        # reserve names atomically
@@ -331,7 +331,7 @@ class JobStore:
                     if ext in made:
                         place_file(made[ext], out_dir / f"{stem}{ext}")
                         files.append(f"{stem}{ext}")
-                if cover:
+                if cover and opts["cover"]:
                     shutil.copyfile(cover, out_dir / f"{stem}.jpg")
                     files.append(f"{stem}.jpg")
                 if lyrics:

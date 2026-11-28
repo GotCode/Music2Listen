@@ -25,7 +25,7 @@ function fmtDuration(sec) {
 function li(text, cls) { const el = document.createElement("li"); el.textContent = text; if (cls) el.className = cls; return el; }
 
 // ---------- settings (stored on this computer by the app) ----------
-const SETTING_KEYS = ["save_dir", "format", "bitrate", "video_bitrate", "author", "lyrics", "cover", "subfolder", "autosave"];
+const SETTING_KEYS = ["save_dir", "format", "bitrate", "video_bitrate", "lyrics", "cover", "subfolder", "autosave"];
 const BOOL_KEYS = ["lyrics", "cover", "subfolder", "autosave"];
 const NUM_KEYS = ["bitrate", "video_bitrate"];
 let settings = null;
@@ -72,19 +72,12 @@ async function loadSettings() {
 }
 // Every change is saved on this computer right away, so it is kept for the next session.
 const dirty = new Set();
-let authorTimer = null;
 SETTING_KEYS.forEach((k) => $("#opt-" + k).addEventListener("change", () => {
   if (k === "format") syncVideoControls();
   dirty.delete(k);
   saveSetting(k);
 }));
-// Author: save while typing (short pause). The folder is saved when you leave the box or press Enter,
-// so half-typed paths are never created as folders.
-$("#opt-author").addEventListener("input", () => {
-  dirty.add("author");
-  clearTimeout(authorTimer);
-  authorTimer = setTimeout(() => { dirty.delete("author"); saveSetting("author"); }, 700);
-});
+// The folder is saved when you leave the box or press Enter, so half-typed paths are never created as folders.
 $("#opt-save_dir").addEventListener("input", () => dirty.add("save_dir"));
 $("#opt-save_dir").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
 // Window closing with unsaved typing: send it anyway
@@ -93,6 +86,21 @@ window.addEventListener("pagehide", () => {
   const data = {};
   dirty.forEach((k) => { data[k] = readSetting(k); });
   try { navigator.sendBeacon("/api/settings", new Blob([JSON.stringify(data)], { type: "application/json" })); } catch (_) {}
+});
+
+$("#songs-btn").addEventListener("click", async () => {
+  const btn = $("#songs-btn");
+  btn.disabled = true;
+  setMsg($("#settings-msg"), "Updating saved songs (looking up cover art)…");
+  try {
+    const r = await api("/api/fix-songs", {});
+    const parts = [];
+    if (r.covered) parts.push(`added cover art to ${r.covered}`);
+    if (r.cleared) parts.push(`cleared comments in ${r.cleared}`);
+    if (r.no_cover) parts.push(`${r.no_cover} still without art`);
+    setMsg($("#settings-msg"), parts.length ? parts.join(", ") + " ✓" : "All saved songs are up to date ✓", "ok");
+  } catch (err) { setMsg($("#settings-msg"), err.message, "error"); }
+  finally { btn.disabled = false; }
 });
 
 $("#repair-btn").addEventListener("click", async () => {
@@ -157,25 +165,31 @@ window.onYouTubeIframeAPIReady = () => { apiReady = true; if (pendingLoad) play(
 function play(info) {
   if (!apiReady) { pendingLoad = info; return; }
   const isList = info.type === "playlist";
-  if (player) {
-    if (isList) player.loadPlaylist({ list: info.list_id, listType: "playlist", index: info.start_index || 0 });
-    else player.loadVideoById(info.video_id);
-    return;
-  }
+  // YouTube's player rejects an empty video id, so always give it the song to start with
+  // (the linked song, or the first song of a playlist) and pass the playlist separately.
+  const vid = info.video_id || (isList && info.entries && info.entries[0] ? info.entries[0].video_id : null);
+  // A fresh player for every load: simplest and most reliable way to switch video <-> playlist.
+  if (player && typeof player.destroy === "function") { try { player.destroy(); } catch (_) { /* ignore */ } }
+  player = null;
+  const holder = document.createElement("div");
+  holder.id = "player";
+  document.querySelector(".player-box").replaceChildren(holder);
   const vars = { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin };
-  if (isList) Object.assign(vars, { listType: "playlist", list: info.list_id, index: info.start_index || 0 });
-  player = new YT.Player("player", {
-    videoId: isList ? undefined : info.video_id,
+  if (isList) Object.assign(vars, { listType: "playlist", list: info.list_id });
+  const opts = {
     playerVars: vars,
     events: {
-      onReady: (e) => e.target.playVideo(),
+      onReady: (e) => { e.target.playVideo(); markPlaying(); },
+      onStateChange: () => markPlaying(),
       onError: (e) => {
         const reasons = { 2: "invalid video ID", 5: "HTML5 player error", 100: "video not found or private",
           101: "owner doesn't allow embedding", 150: "owner doesn't allow embedding", 153: "player configuration error" };
-        setMsg($("#result"), `Can't play here (${reasons[e.data] || "error " + e.data}). Saving still works.`, "warn");
+        setMsg($("#result"), `Can't play this video here (${reasons[e.data] || "error " + e.data}). Saving still works.`, "warn");
       },
     },
-  });
+  };
+  if (vid) opts.videoId = vid;
+  player = new YT.Player("player", opts);
 }
 
 // ---------- health / update ----------
@@ -183,7 +197,7 @@ async function checkHealth() {
   try {
     const h = await api("/api/health");
     $("#ver").textContent = h.yt_dlp_version || "not installed";
-    if (h.version) $("#app-ver").textContent = h.version;
+    if (h.version) { $("#app-ver").textContent = h.version; $("#credit-ver").textContent = h.version; }
     const problems = [];
     if (!h.yt_dlp) problems.push("yt-dlp is not installed");
     if (!h.ffmpeg) problems.push("ffmpeg is not installed");
@@ -230,8 +244,70 @@ function saveWhat() {
   return settings ? { mp3: "MP3", mp4: "MP4", both: "MP3 + MP4" }[settings.format] : "MP3";
 }
 
+// ---------- playlist song list (click to jump, highlights the song playing) ----------
+function renderPlaylist(info) {
+  const box = $("#playlist-box"), ol = $("#playlist");
+  if (info.type !== "playlist" || !(info.entries || []).length) { box.hidden = true; ol.replaceChildren(); return; }
+  ol.replaceChildren(...info.entries.map((e, i) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "song";
+    btn.dataset.videoId = e.video_id;
+    const unavailable = /^\[(private|deleted) video\]$/i.test(e.title || "");
+    btn.disabled = unavailable;
+    const num = document.createElement("span"); num.className = "num"; num.textContent = String(i + 1);
+    const name = document.createElement("span"); name.className = "name"; name.textContent = e.title || "(untitled)";
+    const dur = document.createElement("span"); dur.className = "dur"; dur.textContent = fmtDuration(e.duration);
+    btn.append(num, name, dur);
+    btn.addEventListener("click", () => jumpTo(e.video_id, i));
+    li.appendChild(btn);
+    return li;
+  }));
+  box.hidden = false;
+  $("#playlist-now").textContent = `${info.entries.length} songs`;
+}
+
+function jumpTo(videoId, listIndex) {
+  if (!player || typeof player.getPlaylist !== "function") return;
+  const ids = player.getPlaylist() || [];
+  const at = ids.indexOf(videoId);
+  if (at >= 0) player.playVideoAt(at);
+  else player.loadVideoById(videoId);        // beyond the player's 200-song playlist limit
+  highlight(videoId);
+}
+
+function currentVideoId() {
+  try { return (player && player.getVideoData && player.getVideoData().video_id) || null; } catch (_) { return null; }
+}
+
+function highlight(videoId) {
+  let active = null;
+  document.querySelectorAll("#playlist .song").forEach((b) => {
+    const on = b.dataset.videoId === videoId;
+    b.classList.toggle("playing", on);
+    b.setAttribute("aria-current", on ? "true" : "false");
+    if (on) active = b;
+  });
+  if (active) {
+    const n = active.querySelector(".num").textContent;
+    const total = document.querySelectorAll("#playlist .song").length;
+    $("#playlist-now").textContent = `Playing ${n} of ${total}`;
+    const list = $("#playlist");          // keep the playing song in view (inside the list only)
+    const top = active.offsetTop - list.offsetTop;
+    if (top < list.scrollTop || top + active.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTo({ top: Math.max(0, top - list.clientHeight / 3), behavior: "smooth" });
+    }
+  }
+}
+
+function markPlaying() {
+  if (current && current.type === "playlist") { const v = currentVideoId(); if (v) highlight(v); }
+}
+
 function showInfo(info) {
   const isList = info.type === "playlist";
+  renderPlaylist(info);
   $("#title").textContent = info.title || "(untitled)";
   $("#details").textContent = isList
     ? ["Playlist", info.uploader, `${info.count} videos`].filter(Boolean).join(" · ")

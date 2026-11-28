@@ -84,7 +84,7 @@ def sanitize_filename(title: str | None, max_len: int = 150) -> str:
 
 
 def clean_text(value: object, default: str, max_len: int = 100) -> str:
-    """Plain single-line text for tags (author etc.)."""
+    """Plain single-line text for tags (owner etc.)."""
     if not isinstance(value, str):
         return default
     value = re.sub(r"\s+", " ", CONTROL_RE.sub(" ", value)).strip()[:max_len]

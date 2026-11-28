@@ -1,6 +1,6 @@
-# Music2Listen — Architecture Spec (v3.3.2)
+# Music2Listen — Architecture Spec (v3.5.3)
 
-*2026 created by Code4Food - enjoy!*
+*Version 3.5.3 - 2026 created by Code4Food - enjoy!*
 
 ## 1. Requirements
 
@@ -36,6 +36,13 @@
 | F1 | Saved MP3s must open in iTunes / any app | Work folder made without owner-only ACL; finished files copied (not moved) into the save folder so they inherit its permissions; automatic + on-demand repair of affected files |
 | U8 | Clean main screen | No summary/target lines; save folder, versions and *Update yt-dlp* live at the bottom of the Options tab; progress bar only while a save runs |
 | I3 | Standard Windows installer (Setup.exe) | Inno Setup 6 script `installer/Music2Listen.iss` → `dist/Music2Listen-Setup-<ver>.exe` (wizard, per-user, shortcuts, Apps entry, uninstaller); reuses `install.ps1` for component/venv setup |
+| R1 | "Author" option → "Owner"; Comments field empty | Setting `owner` (migrated from `author`), written as Artist + Album artist; no comment tag in MP3/MP4 |
+| R2 | Cover art embedded in every MP3 | `cover_candidates()` tries yt-dlp's best thumbnail, all listed thumbnails, then `i.ytimg.com/vi/<id>/{maxres,sd,hq,mq}default.jpg` until one downloads; FFmpeg embeds it (APIC, front cover) |
+| R3 | Repair songs saved earlier | `library.fix_saved_songs()`: for MP3s with Encoded by = Music2Listen — add missing APIC (video id from WOAS), convert FFmpeg's `TXXX:USLT` to a real USLT lyrics frame, remove COMM and `TXXX:comment`. Start-up pass + Options button |
+| P3 | The video's image is always the song's artwork | Cover is fetched for every save (not gated by the `cover` option) and embedded: MP3 → APIC front cover; MP4 → attached picture (`covr`), with a no-cover fallback for sources that can't carry one. `cover` option = extra `<title>.jpg` file only |
+| P4 | Options wording/layout (3.5.3) | "Load & Play"; "Auto create playlist name folder for saved files"; "Save lyrics (<title>-lyric.txt)"; "Save the cover image as an additional file (<title>.jpg)"; "Changes are saved automatically and applied to next run"; Owner field removed from the UI (value still used for the artist tag); *Reset to defaults* centred |
+| P1 | Footer "Version x.y.z - 2026 created by Code4Food - enjoy!" | Version filled from `/api/health` (`config.VERSION`) |
+| P2 | Playlist: show the song list, highlight the playing song, click to jump | `/api/info` returns all entries (≤ 300); Playlist panel renders one button per song (number, title, length; private/deleted disabled). Click → `player.playVideoAt(index of video id in player.getPlaylist())`, or `loadVideoById` beyond the player's 200-song limit. `onReady`/`onStateChange` → `getVideoData().video_id` → highlight + scroll within the list; every load creates a fresh `YT.Player` with `videoId` = linked song (or the playlist's first song) and `playerVars {listType:'playlist', list}` — YouTube rejects an empty `videoId`, which in 3.5.0 stopped playlists from playing at all |
 | I2 | App icon: ear with music notes flying in | Original SVG → multi-size ICO (16–256 px; simplified art ≤ 32 px); favicon + page logo |
 
 ## 2. Component diagram
@@ -70,7 +77,7 @@
 
 | Layer | Technology | Role |
 |---|---|---|
-| UI | HTML5, CSS3, vanilla JS (no build step) | Form, Settings panel, player, progress list, footer credit |
+| UI | HTML5, CSS3, vanilla JS (no build step) | Form, Options tab, player, playlist song list, progress list, footer credit with version |
 | Settings | JSON file (`settings.json`), atomic write, server-side validation | Persist save folder, format, bitrates, toggles |
 | Folder picker | Python tkinter `askdirectory` (runs on the local machine) | Browse… button; fallback: typed path |
 | Player | YouTube IFrame Player API | `loadVideoById` / `loadPlaylist` |
@@ -78,7 +85,7 @@
 | Extraction | yt-dlp `[default]` (incl. yt-dlp-ejs) + Deno | Metadata, playlists, audio, captions, thumbnails |
 | Encoding & tags | FFmpeg (libmp3lame, ID3v2.3 + ID3v1) | MP3 CBR, cover (attached_pic), tags, lyrics (USLT) |
 | Video | yt-dlp merge → MP4; FFmpeg stream copy or libx264 `-preset veryfast` ABR + AAC; `-movflags +faststart` | MP4 with tags; progress via `-progress pipe:1`; cancellable |
-| Extra tags | mutagen (optional) | Comments (COMM), source URL (WOAS) for Windows Properties |
+| Extra tags | `id3lite.py` (built-in, no dependency) | Real lyrics (USLT) and source URL (WOAS) after FFmpeg; tag repair of earlier saves |
 | Concurrency | threads, bounded semaphore (2 jobs), RW-lock around yt-dlp | Background jobs; safe hot-reload |
 | Self-update | `sys.executable -m pip install -U "yt-dlp[default]"` + `importlib` reload | Recover from YouTube changes without restart |
 
@@ -91,11 +98,11 @@ Settings are read once when a job starts (`settings.load()`), so a running playl
    - MP3 only → `bestaudio/best`
    - MP4, original → `bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba/bv*+ba/b`, merged to MP4 (H.264 preferred for playback compatibility)
    - MP4, chosen bitrate → `bv*+ba/b` (best source, re-encoded later)
-3. Cover: try thumbnails best-first (maxres → …) → FFmpeg → `cover.jpg`.
+3. Cover (always): `cover_candidates()` best-first until one downloads → FFmpeg → `cover.jpg`; embedded in the MP3/MP4, saved as `<title>.jpg` only if the option is on.
 4. Lyrics: `pick_caption_track` (creator captions in video language/English → any creator captions → auto-captions `*-orig` / video language / English; never a machine translation) → WebVTT → `vtt_to_text` (removes timing, markup, `[Music]`, rolling duplicates).
 5. MP4 (if selected): FFmpeg `-c copy` remux with tags, or libx264 at `video_bitrate` (maxrate 1.5×, bufsize 2×, yuv420p) + AAC at the audio bitrate. Progress % from `-progress pipe:1`; Cancel kills FFmpeg.
    MP3 (if selected): FFmpeg pass from the downloaded file (audio or MP4): MP3 at chosen bitrate, all tags, cover, `-map_metadata -1`.
-6. mutagen adds Comments + source URL (skipped silently if unavailable).
+6. `id3lite` adds the real lyrics frame (USLT) and the video link (WOAS); FFmpeg's ignored `TXXX:USLT` copy is dropped. No comment is written.
 7. Under a save lock: choose a stem free for `.mp3`, `.mp4`, `.jpg` and `-lyric.txt` → move/copy into the save folder (or playlist subfolder). Lyrics written UTF-8 with BOM (Notepad-friendly).
 8. Temp dir always deleted.
 
@@ -129,6 +136,7 @@ Permanent errors (no retry/update): private, unavailable, removed, members-only,
 | `GET /api/jobs/<id>` | — | `{status, mode, title, total, index, phase, progress, saved, failed, out_dir, notes[], items[{title,status,filename,path,files[],warnings[],error}], error?}` |
 | `POST /api/jobs/<id>/cancel` | `{}` | `{ok}` |
 | `POST /api/update-ytdlp` | `{}` | `{ok, message, version}` |
+| `POST /api/fix-songs` | `{}` | `{scanned, covered, cleared, lyrics, no_cover, skipped}` |
 | `POST /api/repair-permissions` | `{}` | `{fixed}` — number of files whose permissions were reset |
 | `POST /api/ping` | `{}` | `{ok}` — sent every 20 s by each open window |
 | `POST /api/shutdown` | `{force?}` | `{ok}`; `409` while saving unless forced — used by a newer copy to replace an older one |
@@ -171,9 +179,11 @@ music2listen/
 ├── updater.py      YtDlpManager: RW lock, pip upgrade, hot reload
 ├── captions.py     caption track choice, WebVTT → text
 ├── desktop.py      app window (Edge/Chrome --app), idle exit, log redirect, message box
+├── id3lite.py      minimal ID3v2.3 reader/writer (USLT, WOAS, APIC, drop COMM)
+├── library.py      'Update saved songs': add missing art, fix lyrics, clear comments
 ├── media.py        cover fetch, FFmpeg runner (progress/cancel), MP3 + MP4 creation, tags
 ├── static/         index.html, app.js, style.css
-├── requirements.txt  flask, mutagen, yt-dlp[default]
+├── requirements.txt  flask, yt-dlp[default]
 ├── Setup.cmd       Windows installer entry point
 ├── installer/      Music2Listen.iss (Setup.exe), install.ps1, uninstall.ps1, music2listen.ico,
 │                   wizard-*.bmp, icon SVG sources
@@ -225,7 +235,7 @@ Safety: no admin rights; nothing installed without an explicit Y (or `-Yes`); pa
 | Part | How |
 |---|---|
 | Tool | Inno Setup 6.3+ (`Compil32.exe` GUI → Ctrl+F9, or `ISCC.exe`) |
-| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 3.3.2, publisher Code4Food |
+| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 3.5.3, publisher Code4Food |
 | Scope | `PrivilegesRequired=lowest`, `{autopf}` = `%LOCALAPPDATA%\Programs\Music2Listen`; Windows 10+ |
 | Look | Modern wizard, Music2Listen icon, side banner + corner image generated from the icon (`wizard-*.bmp`, 100 % and 200 % sizes) |
 | Tasks | `installdeps` (checked: install missing Python/FFmpeg/Deno with winget — consent given in the wizard) and `desktopicon` |

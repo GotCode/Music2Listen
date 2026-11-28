@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Music2Listen</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=3.3.2">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=3.5.3">
   <meta name="theme-color" content="#0f1115">
-  <link rel="stylesheet" href="/static/style.css?v=3.3.2">
+  <link rel="stylesheet" href="/static/style.css?v=3.5.3">
 </head>
 <body>
   <main class="wrap">
     <header>
       <div class="title-row">
-        <h1><img src="/static/icon.png?v=3.3.2" alt="" class="logo">Music2Listen</h1>
+        <h1><img src="/static/icon.png?v=3.5.3" alt="" class="logo">Music2Listen</h1>
         <button id="options-btn" type="button" class="options-btn" aria-controls="options-tab" aria-expanded="false">⚙ Options</button>
       </div>
       <p class="sub">Paste a YouTube video or playlist link, play it, and save it as MP3 music (192–320 kbps) or MP4 video — with cover art, lyrics and song details filled in.</p>
@@ -28,7 +28,7 @@
           <input id="url" type="url" required placeholder="https://www.youtube.com/watch?v=…">
           <button id="clear-url" type="button" class="clear-btn" title="Clear" aria-label="Clear URL" hidden>×</button>
         </div>
-        <button id="load-btn" type="submit">Load &amp; play</button>
+        <button id="load-btn" type="submit">Load &amp; Play</button>
       </div>
       <p id="form-msg" class="msg" role="status"></p>
     </form>
@@ -38,9 +38,9 @@
         <h2>Options</h2>
         <button id="options-done" type="button" class="primary small-btn">Done</button>
       </div>
-      <p class="muted">Changes are saved automatically and kept for next time.</p>
+      <p class="muted">Changes are saved automatically and applied to next run</p>
       <div class="options-body">
-          <label class="check"><input id="opt-autosave" type="checkbox"> Auto-save when a video or playlist loads</label>
+          <label class="check"><input id="opt-autosave" type="checkbox"><span>Auto-save when a video or playlist loads</span></label>
 
           <label for="opt-save_dir">Save folder</label>
           <div class="row">
@@ -48,7 +48,7 @@
             <button id="browse-btn" type="button">Browse…</button>
             <button id="dir-reset-btn" type="button" title="Use the system Downloads folder">Downloads</button>
           </div>
-          <label class="check"><input id="opt-subfolder" type="checkbox"> Playlists: create a folder named after the playlist</label>
+          <label class="check"><input id="opt-subfolder" type="checkbox"><span>Auto create playlist name folder for saved files</span></label>
 
           <div class="grid3">
             <label>Save as
@@ -78,15 +78,17 @@
             </label>
           </div>
 
-          <label class="check"><input id="opt-lyrics" type="checkbox"> Save lyrics (<code>&lt;title&gt;-lyric.txt</code>)</label>
-          <label class="check"><input id="opt-cover" type="checkbox"> Save cover image (<code>&lt;title&gt;.jpg</code>)</label>
-          <label for="opt-author">Author (file properties)</label>
-          <input id="opt-author" type="text" maxlength="100">
+          <label class="check"><input id="opt-lyrics" type="checkbox"><span>Save lyrics (<code>&lt;title&gt;-lyric.txt</code>)</span></label>
+          <label class="check"><input id="opt-cover" type="checkbox"><span>Save the cover image as an additional file (<code>&lt;title&gt;.jpg</code>)</span></label>
+          <div class="repair-row">
+            <button id="songs-btn" type="button">Update saved songs</button>
+            <span class="muted small">Adds missing cover art, fixes lyrics and clears comments in MP3s saved by Music2Listen (also runs at start-up).</span>
+          </div>
           <div class="repair-row">
             <button id="repair-btn" type="button">Repair file permissions</button>
             <span class="muted small">Fixes saved files that iTunes or other apps can't open.</span>
           </div>
-          <p class="muted small about-line">Saving to <span id="save-dir-label">Downloads</span> · v<span id="app-ver">3.3.2</span> · yt-dlp <span id="ver">?</span>
+          <p class="muted small about-line">Saving to <span id="save-dir-label">Downloads</span> · v<span id="app-ver">3.5.3</span> · yt-dlp <span id="ver">?</span>
             · <button id="update-btn" type="button" class="link">Update yt-dlp</button></p>
           <div class="settings-foot">
             <p id="settings-msg" class="msg" role="status"></p>
@@ -101,6 +103,13 @@
       <div class="meta">
         <h2 id="title"></h2>
         <p id="details" class="muted"></p>
+      </div>
+      <div id="playlist-box" class="playlist-box" hidden>
+        <div class="playlist-head">
+          <span>Playlist</span>
+          <span id="playlist-now" class="muted small"></span>
+        </div>
+        <ol id="playlist" class="playlist"></ol>
       </div>
       <div class="actions">
         <button id="save-btn" type="button" class="primary">Save MP3</button>
@@ -117,12 +126,12 @@
     </div>
 
     <footer>
-      <p class="credit">2026 created by Code4Food - enjoy!</p>
+      <p class="credit">Version <span id="credit-ver">3.5.3</span> - 2026 created by Code4Food - enjoy!</p>
       <p class="muted small">Only save music you have the right to download.</p>
     </footer>
   </main>
 
-  <script src="/static/app.js?v=3.3.2"></script>
+  <script src="/static/app.js?v=3.5.3"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>
