@@ -2,7 +2,7 @@
 import os
 
 APP_NAME = "Music2Listen"
-VERSION = "3.5.3"
+VERSION = "3.6.0"
 from pathlib import Path
 
 HOST = os.environ.get("M2L_HOST", "127.0.0.1")
@@ -14,7 +14,6 @@ OPEN_BROWSER = os.environ.get("M2L_OPEN_BROWSER", "1") == "1"
 # Project rule: save at least 192 kbps
 ALLOWED_BITRATES = (192, 224, 256, 320)
 DEFAULT_BITRATE = 192
-DEFAULT_OWNER = os.environ.get("M2L_OWNER", os.environ.get("M2L_AUTHOR", "Code4Food"))
 ENCODED_BY = "Music2Listen"
 
 MAX_DURATION_SEC = int(os.environ.get("M2L_MAX_DURATION", str(3 * 60 * 60)))   # per video

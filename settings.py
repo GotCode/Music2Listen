@@ -8,13 +8,14 @@ import threading
 from pathlib import Path
 
 import config
-from urls import clean_text
 
 SETTINGS_FILE = Path(os.environ.get("M2L_SETTINGS",
                                     str(Path(__file__).resolve().parent / "settings.json")))
 FORMATS = ("mp3", "mp4", "both")
-# 0 = keep YouTube's original video (no re-encoding)
-VIDEO_BITRATES = (0, 1000, 2500, 5000, 8000, 12000)
+# MP4 video quality = highest resolution to download (no re-encoding)
+VIDEO_QUALITIES = (360, 480, 720, 1080)      # SD, Standard, High, HD
+# Options that apply to the next song even while a playlist is being saved
+LIVE_KEYS = ("format", "bitrate", "video_quality", "lyrics", "cover")
 _lock = threading.Lock()
 
 
@@ -27,8 +28,7 @@ def defaults() -> dict:
         "save_dir": str(config.DOWNLOAD_DIR),
         "format": "mp3",
         "bitrate": config.DEFAULT_BITRATE,
-        "video_bitrate": 0,
-        "owner": config.DEFAULT_OWNER,
+        "video_quality": 1080,
         "lyrics": True,
         "cover": True,
         "subfolder": True,
@@ -84,10 +84,8 @@ def validate(data: dict, base: dict) -> dict:
         out["format"] = data["format"]
     if "bitrate" in data:
         out["bitrate"] = _int_choice(data["bitrate"], config.ALLOWED_BITRATES, "MP3 bitrate (kbps)")
-    if "video_bitrate" in data:
-        out["video_bitrate"] = _int_choice(data["video_bitrate"], VIDEO_BITRATES, "Video bitrate (kbps)")
-    if "owner" in data:
-        out["owner"] = clean_text(data["owner"], config.DEFAULT_OWNER)
+    if "video_quality" in data:
+        out["video_quality"] = _int_choice(data["video_quality"], VIDEO_QUALITIES, "Video quality")
     for key in ("lyrics", "cover", "subfolder", "autosave"):
         if key in data:
             if not isinstance(data[key], bool):
@@ -105,8 +103,9 @@ def load() -> dict:
         return current
     if not isinstance(stored, dict):
         return current
-    if "owner" not in stored and "author" in stored:      # renamed in 3.4 (Author -> Owner)
-        stored["owner"] = stored["author"]
+    if "video_quality" not in stored and "video_bitrate" in stored:   # 3.6: kbps -> quality names
+        kbps = stored.get("video_bitrate") or 0
+        stored["video_quality"] = 480 if kbps and kbps <= 1000 else 720 if kbps and kbps <= 2500 else 1080
     for key in current:
         if key in stored:
             try:

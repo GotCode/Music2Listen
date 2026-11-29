@@ -224,7 +224,7 @@ def get_settings():
     return jsonify(settings=settings.load(), defaults=settings.defaults(),
                    choices={"format": list(settings.FORMATS),
                             "bitrate": list(config.ALLOWED_BITRATES),
-                            "video_bitrate": list(settings.VIDEO_BITRATES)})
+                            "video_quality": list(settings.VIDEO_QUALITIES)})
 
 
 @app.post("/api/settings")

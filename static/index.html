@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Music2Listen</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=3.5.3">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=3.6.0">
   <meta name="theme-color" content="#0f1115">
-  <link rel="stylesheet" href="/static/style.css?v=3.5.3">
+  <link rel="stylesheet" href="/static/style.css?v=3.6.0">
 </head>
 <body>
   <main class="wrap">
     <header>
       <div class="title-row">
-        <h1><img src="/static/icon.png?v=3.5.3" alt="" class="logo">Music2Listen</h1>
+        <h1><img src="/static/icon.png?v=3.6.0" alt="" class="logo">Music2Listen</h1>
         <button id="options-btn" type="button" class="options-btn" aria-controls="options-tab" aria-expanded="false">⚙ Options</button>
       </div>
       <p class="sub">Paste a YouTube video or playlist link, play it, and save it as MP3 music (192–320 kbps) or MP4 video — with cover art, lyrics and song details filled in.</p>
@@ -38,7 +38,7 @@
         <h2>Options</h2>
         <button id="options-done" type="button" class="primary small-btn">Done</button>
       </div>
-      <p class="muted">Changes are saved automatically and applied to next run</p>
+      <p class="muted">Changes are saved automatically for all sessions</p>
       <div class="options-body">
           <label class="check"><input id="opt-autosave" type="checkbox"><span>Auto-save when a video or playlist loads</span></label>
 
@@ -66,14 +66,12 @@
                 <option value="320">320 kbps</option>
               </select>
             </label>
-            <label>Video bitrate
-              <select id="opt-video_bitrate">
-                <option value="0">Original</option>
-                <option value="1000">1,000 kbps</option>
-                <option value="2500">2,500 kbps</option>
-                <option value="5000">5,000 kbps</option>
-                <option value="8000">8,000 kbps</option>
-                <option value="12000">12,000 kbps</option>
+            <label>Video quality
+              <select id="opt-video_quality">
+                <option value="360">SD (360p)</option>
+                <option value="480">Standard (480p)</option>
+                <option value="720">High (720p)</option>
+                <option value="1080">HD (1080p)</option>
               </select>
             </label>
           </div>
@@ -82,13 +80,13 @@
           <label class="check"><input id="opt-cover" type="checkbox"><span>Save the cover image as an additional file (<code>&lt;title&gt;.jpg</code>)</span></label>
           <div class="repair-row">
             <button id="songs-btn" type="button">Update saved songs</button>
-            <span class="muted small">Adds missing cover art, fixes lyrics and clears comments in MP3s saved by Music2Listen (also runs at start-up).</span>
+            <span class="muted small">Adds missing cover art, fixes lyrics, sets the channel as artist and clears comments in MP3s saved by Music2Listen (also runs at start-up).</span>
           </div>
           <div class="repair-row">
             <button id="repair-btn" type="button">Repair file permissions</button>
             <span class="muted small">Fixes saved files that iTunes or other apps can't open.</span>
           </div>
-          <p class="muted small about-line">Saving to <span id="save-dir-label">Downloads</span> · v<span id="app-ver">3.5.3</span> · yt-dlp <span id="ver">?</span>
+          <p class="muted small about-line">Saving to <span id="save-dir-label">Downloads</span> · v<span id="app-ver">3.6.0</span> · yt-dlp <span id="ver">?</span>
             · <button id="update-btn" type="button" class="link">Update yt-dlp</button></p>
           <div class="settings-foot">
             <p id="settings-msg" class="msg" role="status"></p>
@@ -126,12 +124,12 @@
     </div>
 
     <footer>
-      <p class="credit">Version <span id="credit-ver">3.5.3</span> - 2026 created by Code4Food - enjoy!</p>
+      <p class="credit">Version <span id="credit-ver">3.6.0</span> - 2026 created by Code4Food - enjoy!</p>
       <p class="muted small">Only save music you have the right to download.</p>
     </footer>
   </main>
 
-  <script src="/static/app.js?v=3.5.3"></script>
+  <script src="/static/app.js?v=3.6.0"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

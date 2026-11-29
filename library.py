@@ -1,13 +1,15 @@
 """Bring MP3s already saved by Music2Listen up to date:
 - add missing cover art (looked up from the video link stored in the file), and
 - clear the Comments field (no longer written since 3.4), and
-- move lyrics into the real lyrics field (earlier versions used one players ignore).
+- move lyrics into the real lyrics field (earlier versions used one players ignore), and
+- replace the old fixed artist "Code4Food" (3.x default) with the song's channel name.
 
 Only MP3s whose "Encoded by" tag says Music2Listen are touched. Version 1 files carry no
 video link, so they can't be matched; save those songs again to get artwork.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import threading
 from pathlib import Path
@@ -18,6 +20,7 @@ import media
 from urls import parse_youtube_url
 
 MAX_FILES_PER_RUN = 200
+OLD_FIXED_ARTISTS = {"Code4Food"}      # artist written by 3.0-3.5 regardless of the song
 _lock = threading.Lock()
 
 
@@ -72,6 +75,14 @@ def fix_saved_songs(folders, save_jpg: bool = True) -> dict:
             # lyrics that earlier versions stored in a field players ignore -> real lyrics field
             old_lyrics = [id3lite.txxx_value(b) for b in frames.get("TXXX", []) if id3lite.is_ffmpeg_lyrics("TXXX", b)]
             add = []
+            # artist: old fixed name -> the channel (stored as Publisher by Music2Listen)
+            channel = re.sub(r"\s+-\s+Topic$", "", id3lite.text_of((frames.get("TPUB") or [b""])[0]).strip())
+            artist_fix = False
+            if channel:
+                for fid in ("TPE1", "TPE2"):
+                    if id3lite.text_of((frames.get(fid) or [b""])[0]).strip() in OLD_FIXED_ARTISTS:
+                        add.append((fid, id3lite.text_body(channel)))
+                        artist_fix = True
             if old_lyrics and "USLT" not in frames and old_lyrics[0].strip():
                 add.append(("USLT", id3lite.uslt_body(old_lyrics[0])))
             jpeg = None
@@ -84,7 +95,7 @@ def fix_saved_songs(folders, save_jpg: bool = True) -> dict:
                     add.append(("APIC", id3lite.apic_body(jpeg)))
                 else:
                     result["no_cover"] += 1
-            if not has_comment and not add and not old_lyrics:
+            if not has_comment and not add and not old_lyrics and not artist_fix:
                 continue
             try:
                 id3lite.update_file(path, add=add,
@@ -97,6 +108,8 @@ def fix_saved_songs(folders, save_jpg: bool = True) -> dict:
                 result["cleared"] += 1
             if old_lyrics:
                 result["lyrics"] = result.get("lyrics", 0) + 1
+            if artist_fix:
+                result["artist"] = result.get("artist", 0) + 1
             if any(fid == "APIC" for fid, _ in add):
                 result["covered"] += 1
                 jpg_path = path.with_suffix(".jpg")

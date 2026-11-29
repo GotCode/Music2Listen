@@ -11,6 +11,7 @@ from pathlib import Path
 
 import config
 import media
+import settings
 from updater import ytdlp
 from urls import playlist_url, sanitize_filename, unique_stem, video_url, VIDEO_ID_RE
 
@@ -205,6 +206,10 @@ class JobStore:
                 for idx, entry in enumerate(entries):
                     if cancelled():
                         raise Cancelled()
+                    # Options changed while a playlist is running apply from the next song
+                    # (the save folder stays the same for the whole playlist).
+                    live = settings.load()
+                    opts = {**opts, **{k: live[k] for k in settings.LIVE_KEYS}}
                     self._set(jid, index=idx + 1, progress=0, phase="downloading")
                     self._item(jid, idx, status="working")
                     try:
@@ -262,11 +267,12 @@ class JobStore:
                     if total:
                         self._set(jid, progress=min(99.0, round((d.get("downloaded_bytes") or 0) * 100 / total, 1)))
 
-            if want_video and not opts["video_bitrate"]:
-                # Keep original: prefer H.264 + AAC so the MP4 plays everywhere (incl. Windows)
-                fmt = "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba/bv*+ba/b"
-            elif want_video:
-                fmt = "bv*+ba/b"          # best source; re-encoded to the chosen bitrate
+            if want_video:
+                # Best stream at or below the chosen resolution, no re-encoding. Prefer H.264 + AAC
+                # so the MP4 plays everywhere (incl. Windows); fall back to any codec, then any file.
+                h = int(opts["video_quality"])
+                fmt = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}][ext=mp4]+ba/"
+                       f"bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b")
             else:
                 fmt = "bestaudio/best"
 
@@ -305,16 +311,16 @@ class JobStore:
             if not downloaded:
                 raise RuntimeError("Download failed")
 
-            channel = info.get("uploader") or info.get("channel") or ""
+            channel = media.channel_of(info)
             duration = info.get("duration")
-            tags = media.build_tags(title=title, owner=opts["owner"],
+            tags = media.build_tags(title=title, artist=media.artist_of(info),
                                     album=album or channel or title, channel=channel, track=track)
             prog = lambda p: self._set(jid, progress=p)  # noqa: E731
             made: dict[str, Path] = {}
             if want_video:
-                self._set(jid, phase="encoding video" if opts["video_bitrate"] else "converting", progress=0)
+                self._set(jid, phase="converting", progress=0)
                 made[".mp4"] = tmp / "out.mp4"
-                media.make_mp4(downloaded, made[".mp4"], tags, opts["video_bitrate"], opts["bitrate"],
+                media.make_mp4(downloaded, made[".mp4"], tags, 0, opts["bitrate"],
                                duration, prog, cancelled, cover=cover)
             if want_mp3:
                 self._set(jid, phase="converting", progress=0)

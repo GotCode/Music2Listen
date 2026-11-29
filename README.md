@@ -4,7 +4,7 @@ A local web app: paste a YouTube **video or playlist** URL → it plays in the p
 
 Runs entirely on your own computer at `http://127.0.0.1:5000`.
 
-*Version 3.5.3 - 2026 created by Code4Food - enjoy!*
+*Version 3.6.0 - 2026 created by Code4Food - enjoy!*
 
 ## Options (click **⚙ Options** at the top right; saved on your computer)
 
@@ -13,9 +13,8 @@ Runs entirely on your own computer at `http://127.0.0.1:5000`.
 | Save folder | system **Downloads** folder | Type a full path or click **Browse…** (opens a folder window on your computer — it may appear behind the browser). **Downloads** button restores the default. A missing folder is created if its parent exists. |
 | Auto create playlist name folder for saved files | on | Creates `<save folder>\<Playlist name>\` for all files from a playlist |
 | Save as | MP3 audio | MP3 · MP4 video · MP3 + MP4 |
-| MP3 / audio bitrate | 192 kbps | 192 · 224 · 256 · 320 (project rule: at least 192). Also used for the MP4's audio when re-encoding. |
-| Video bitrate (MP4) | Original | **Original** = YouTube's own video, no re-encoding (fast, best quality, H.264 up to 1080p for compatibility). Or 1,000 / 2,500 / 5,000 / 8,000 / 12,000 kbps = re-encode to H.264 at that target (slower; uses CPU). |
-| (artist name) | Code4Food | Not shown in Options. Written as the artist (Contributing artists / Album artist); kept in `settings.json` as `owner` (or set `M2L_OWNER`) |
+| MP3 bitrate | 192 kbps | 192 · 224 · 256 · 320 (project rule: at least 192) |
+| Video quality (MP4) | HD (1080p) | SD (360p) · Standard (480p) · High (720p) · HD (1080p) — the best video at or below that resolution, saved as-is (no re-encoding). H.264 is preferred so it plays on Windows without extra codecs |
 | Save lyrics | on | `<title>-lyric.txt` from the video's captions (also embedded in the MP3) |
 | Save the cover image as an additional file | on | Also save the video's image as `<title>.jpg`. The image is **always** embedded as the MP3/MP4 artwork, whatever this option says |
 | Auto-save | on | Saving starts as soon as a video/playlist loads |
@@ -31,14 +30,14 @@ Options are saved the moment you change them (typed text after a short pause or 
 | `<title>.jpg` | Save cover image on (the artwork is embedded in the MP3/MP4 either way) |
 | `<title>-lyric.txt` | Save lyrics on and the video has captions |
 
-**MP3 properties** (right-click → Properties → Details): Title · Contributing artists & Album artist = Owner · Album = playlist or channel · Year = today · # = track number · Publisher = channel · Encoded by = Music2Listen · Comments left empty · cover art and lyrics embedded (the video link is stored in the source-URL field, used to add missing art later).
-**MP4 properties**: Title, Artist/Album artist = Owner, Album, Year = today, Track.
+**MP3 properties** (right-click → Properties → Details): Title · Contributing artists & Album artist = the video's artist (YouTube Music data) or, if none, the channel name · Album = playlist or channel · Year = today · # = track number · Publisher = channel · Encoded by = Music2Listen · Comments left empty · cover art and lyrics embedded (the video link is stored in the source-URL field, used to add missing art later).
+**MP4 properties**: Title, Artist/Album artist = artist or channel, Album, Year = today, Track.
 
 If a file name already exists, a number is added (`Song (1).mp3`) — nothing is overwritten.
 
 ## 1. Install (Windows 10/11)
 
-Run **Music2Listen-Setup-3.5.3.exe** (in `dist\`) — a standard Windows setup wizard:
+Run **Music2Listen-Setup-3.6.0.exe** (in `dist\`) — a standard Windows setup wizard:
 
 1. **Welcome → Install folder** (default `%LOCALAPPDATA%\Programs\Music2Listen`, no administrator rights needed).
 2. **Additional tasks**
@@ -49,7 +48,7 @@ Run **Music2Listen-Setup-3.5.3.exe** (in `dist\`) — a standard Windows setup w
 
 You get Start Menu entries (**Music2Listen**, **Uninstall Music2Listen**), an optional Desktop icon and an entry in **Settings → Apps** (standard uninstall). Running a newer Setup upgrades in place and keeps your options. Uninstalling removes the app and its Python environment; your saved music is never touched, and Python/FFmpeg/Deno stay installed. If component setup fails, Setup shows where the log is (`%TEMP%\Music2Listen-install.log`).
 
-Silent install: `Music2Listen-Setup-3.5.3.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
+Silent install: `Music2Listen-Setup-3.6.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
 
 **Alternative (script installer):** `Setup.cmd` does the same from a Command Prompt, with Y/N questions in the console.
 
@@ -77,7 +76,6 @@ If an item fails twice for a reason an update could fix, the app automatically r
 | Variable | Default | Meaning |
 |---|---|---|
 | `M2L_DOWNLOAD_DIR` | `~/Downloads` | default save folder (before Settings change it) |
-| `M2L_OWNER` | `Code4Food` | default owner |
 | `M2L_SETTINGS` | `settings.json` in app folder | settings file location |
 | `M2L_PORT` | `5000` | local port |
 | `M2L_MAX_DURATION` | `10800` | longest video allowed (seconds) |
@@ -88,11 +86,12 @@ If an item fails twice for a reason an update could fix, the app automatically r
 
 - **"Save folder problem"** — the saved folder was removed or is read-only; pick another in Options.
 - **Browse… does nothing visible** — the folder window may be behind the browser; check the taskbar. If unavailable, type the path.
-- **Video encoding is slow** — choose *Original* video bitrate (no re-encoding).
+- **MP4 is lower resolution than expected** — the video may not exist at that quality, or only in a codec Windows can't play without extras; choose a lower quality or check the source.
 - **"Sign in to confirm you're not a bot"** — YouTube rate-limiting; wait a while.
 - **"no captions available"** — the video has no captions; other files are still saved.
 - **iTunes (or another app) says "no permission to open" an MP3** — fixed in 3.3.1. Files saved by earlier versions running on Python 3.13+ got owner-only Windows permissions. The app repairs them automatically each time it starts (save folder and Downloads, plus one level of subfolders); **Options → Repair file permissions** does it on demand.
 - **MP3 shows no cover art in iTunes/Explorer** — fixed in 3.4: the app now tries every picture YouTube offers (the largest sizes often don't exist). For songs already saved by 3.x, **Options → Update saved songs** (also runs automatically at start-up) adds the missing art, moves lyrics into the real lyrics field and clears comments. Version 1 files don't store their video link — save those songs again.
+- **Changing options during a playlist** — from 3.6, changes (format, bitrates, video quality, lyrics, image file) apply from the next song; the save folder stays the same for that playlist.
 - **No artwork when "Save cover image" is off** — fixed in 3.5.2: the video's image is now always embedded; the option only controls the extra `.jpg` file.
 - **Playlist doesn't play / clicking a song does nothing** — fixed in 3.5.1 (the player was created without a start song, which YouTube rejects).
 - **Black FFmpeg windows popping up** — fixed in 3.3: all helper programs run hidden.

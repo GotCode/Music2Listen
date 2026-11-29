@@ -1,6 +1,7 @@
 """Cover image, caption download and MP3 encoding + tagging (FFmpeg)."""
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -182,12 +183,29 @@ def add_id3_extras(path: Path, source_url: str, lyrics: str | None) -> None:
         print(f"extra tags skipped: {exc}")
 
 
-def build_tags(*, title: str, owner: str, album: str, channel: str, track: str | None) -> dict:
+def artist_of(info: dict) -> str:
+    """The video's artist (YouTube Music metadata) if it has one, otherwise the channel name."""
+    for key in ("artists", "creators"):
+        names = [n for n in (info.get(key) or []) if isinstance(n, str) and n.strip()]
+        if names:
+            return ", ".join(dict.fromkeys(n.strip() for n in names))
+    for key in ("artist", "creator"):
+        if isinstance(info.get(key), str) and info[key].strip():
+            return info[key].strip()
+    return channel_of(info)
+
+
+def channel_of(info: dict) -> str:
+    name = (info.get("channel") or info.get("uploader") or "").strip()
+    return re.sub(r"\s+-\s+Topic$", "", name)          # "Artist - Topic" auto channels
+
+
+def build_tags(*, title: str, artist: str, album: str, channel: str, track: str | None) -> dict:
     """Values shown in Windows File Explorer > Properties > Details."""
     return {
         "title": title,                       # Title
-        "artist": owner,                      # Contributing artists
-        "album_artist": owner,                # Album artist
+        "artist": artist,                     # Contributing artists
+        "album_artist": artist,               # Album artist
         "album": album,                       # Album
         "date": date.today().isoformat(),     # Year (today)
         "track": track,                       # #

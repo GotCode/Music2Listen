@@ -1,6 +1,6 @@
-# Music2Listen — Architecture Spec (v3.5.3)
+# Music2Listen — Architecture Spec (v3.6.0)
 
-*Version 3.5.3 - 2026 created by Code4Food - enjoy!*
+*Version 3.6.0 - 2026 created by Code4Food - enjoy!*
 
 ## 1. Requirements
 
@@ -41,6 +41,10 @@
 | R3 | Repair songs saved earlier | `library.fix_saved_songs()`: for MP3s with Encoded by = Music2Listen — add missing APIC (video id from WOAS), convert FFmpeg's `TXXX:USLT` to a real USLT lyrics frame, remove COMM and `TXXX:comment`. Start-up pass + Options button |
 | P3 | The video's image is always the song's artwork | Cover is fetched for every save (not gated by the `cover` option) and embedded: MP3 → APIC front cover; MP4 → attached picture (`covr`), with a no-cover fallback for sources that can't carry one. `cover` option = extra `<title>.jpg` file only |
 | P4 | Options wording/layout (3.5.3) | "Load & Play"; "Auto create playlist name folder for saved files"; "Save lyrics (<title>-lyric.txt)"; "Save the cover image as an additional file (<title>.jpg)"; "Changes are saved automatically and applied to next run"; Owner field removed from the UI (value still used for the artist tag); *Reset to defaults* centred |
+| Q1 | Video quality by standard names | `video_quality` ∈ {360 SD, 480 Standard, 720 High, 1080 HD} (default 1080; old `video_bitrate` migrated). yt-dlp format `bv*[height<=H][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=H][ext=mp4]+ba/bv*[height<=H]+ba/b[height<=H]/bv*+ba/b`, merged to MP4, **no re-encoding** (the 3.x bitrate re-encode path is retired) |
+| Q2 | Artist = video's artist, else channel | `media.artist_of(info)`: `artists`/`creators` lists, then `artist`/`creator`, else `channel_of()` (channel/uploader without " - Topic"). Owner/author setting removed. `library.fix_saved_songs` replaces the old fixed "Code4Food" in TPE1/TPE2 with the stored Publisher (channel) |
+| Q3 | Option changes apply immediately during a playlist | Each song re-reads `settings.LIVE_KEYS` = format, bitrate, video_quality, lyrics, cover before it starts; save folder/subfolder fixed for the playlist |
+| Q4 | Wording | "Changes are saved automatically for all sessions" |
 | P1 | Footer "Version x.y.z - 2026 created by Code4Food - enjoy!" | Version filled from `/api/health` (`config.VERSION`) |
 | P2 | Playlist: show the song list, highlight the playing song, click to jump | `/api/info` returns all entries (≤ 300); Playlist panel renders one button per song (number, title, length; private/deleted disabled). Click → `player.playVideoAt(index of video id in player.getPlaylist())`, or `loadVideoById` beyond the player's 200-song limit. `onReady`/`onStateChange` → `getVideoData().video_id` → highlight + scroll within the list; every load creates a fresh `YT.Player` with `videoId` = linked song (or the playlist's first song) and `playerVars {listType:'playlist', list}` — YouTube rejects an empty `videoId`, which in 3.5.0 stopped playlists from playing at all |
 | I2 | App icon: ear with music notes flying in | Original SVG → multi-size ICO (16–256 px; simplified art ≤ 32 px); favicon + page logo |
@@ -91,7 +95,7 @@
 
 ## 4. Per-item pipeline (`jobs.JobStore._save_one`)
 
-Settings are read once when a job starts (`settings.load()`), so a running playlist isn't affected by later changes.
+Settings are read when a job starts; before each song the live options (`settings.LIVE_KEYS`) are re-read, so changes apply from the next song. The save folder stays fixed for the job.
 
 1. `extract_info` (metadata) → reject live/premiere/over-length.
 2. Download to a private temp dir (progress hook → UI; checks Cancel):
@@ -235,7 +239,7 @@ Safety: no admin rights; nothing installed without an explicit Y (or `-Yes`); pa
 | Part | How |
 |---|---|
 | Tool | Inno Setup 6.3+ (`Compil32.exe` GUI → Ctrl+F9, or `ISCC.exe`) |
-| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 3.5.3, publisher Code4Food |
+| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 3.6.0, publisher Code4Food |
 | Scope | `PrivilegesRequired=lowest`, `{autopf}` = `%LOCALAPPDATA%\Programs\Music2Listen`; Windows 10+ |
 | Look | Modern wizard, Music2Listen icon, side banner + corner image generated from the icon (`wizard-*.bmp`, 100 % and 200 % sizes) |
 | Tasks | `installdeps` (checked: install missing Python/FFmpeg/Deno with winget — consent given in the wizard) and `desktopicon` |

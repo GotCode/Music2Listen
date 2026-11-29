@@ -111,6 +111,11 @@ def is_ffmpeg_lyrics(fid: str, body: bytes) -> bool:
     return fid == "TXXX" and txxx_description(body).strip().upper() in ("USLT", "LYRICS")
 
 
+def text_body(text: str) -> bytes:
+    """Text frame body (T***), UTF-16 so any language works."""
+    return b"\x01" + text.encode("utf-16")
+
+
 def woas_body(url: str) -> bytes:
     return url.encode("latin-1", "replace")
 

@@ -7,7 +7,7 @@
 ; Python environment) is done by install.ps1 -RuntimeOnly, run hidden at the end of setup.
 
 #define AppName      "Music2Listen"
-#define AppVersion   "3.5.3"
+#define AppVersion   "3.6.0"
 #define AppPublisher "Code4Food"
 #define AppExeArgs   "--window"
 

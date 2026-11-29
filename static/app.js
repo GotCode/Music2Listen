@@ -25,9 +25,9 @@ function fmtDuration(sec) {
 function li(text, cls) { const el = document.createElement("li"); el.textContent = text; if (cls) el.className = cls; return el; }
 
 // ---------- settings (stored on this computer by the app) ----------
-const SETTING_KEYS = ["save_dir", "format", "bitrate", "video_bitrate", "lyrics", "cover", "subfolder", "autosave"];
+const SETTING_KEYS = ["save_dir", "format", "bitrate", "video_quality", "lyrics", "cover", "subfolder", "autosave"];
 const BOOL_KEYS = ["lyrics", "cover", "subfolder", "autosave"];
-const NUM_KEYS = ["bitrate", "video_bitrate"];
+const NUM_KEYS = ["bitrate", "video_quality"];
 let settings = null;
 
 function fillSettings(s) {
@@ -42,11 +42,12 @@ function fillSettings(s) {
 }
 function fmtLabel(s) {
   const f = { mp3: "MP3", mp4: "MP4", both: "MP3 + MP4" }[s.format];
-  const vb = s.format !== "mp3" ? (s.video_bitrate ? `, video ${s.video_bitrate} kbps` : ", original video") : "";
+  const q = { 360: "SD 360p", 480: "Standard 480p", 720: "High 720p", 1080: "HD 1080p" }[s.video_quality];
+  const vb = s.format !== "mp3" ? `, video ${q}` : "";
   return `${f} · ${s.bitrate} kbps${vb.replace(",", " ·")}`;
 }
 function syncVideoControls() {
-  $("#opt-video_bitrate").disabled = $("#opt-format").value === "mp3";
+  $("#opt-video_quality").disabled = $("#opt-format").value === "mp3";
 }
 function readSetting(k) {
   const el = $("#opt-" + k);
@@ -97,6 +98,7 @@ $("#songs-btn").addEventListener("click", async () => {
     const parts = [];
     if (r.covered) parts.push(`added cover art to ${r.covered}`);
     if (r.cleared) parts.push(`cleared comments in ${r.cleared}`);
+    if (r.artist) parts.push(`set the channel as artist in ${r.artist}`);
     if (r.no_cover) parts.push(`${r.no_cover} still without art`);
     setMsg($("#settings-msg"), parts.length ? parts.join(", ") + " ✓" : "All saved songs are up to date ✓", "ok");
   } catch (err) { setMsg($("#settings-msg"), err.message, "error"); }
