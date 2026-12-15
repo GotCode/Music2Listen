@@ -23,6 +23,7 @@ button:disabled { opacity: .55; cursor: progress; }
 button.primary { width: 100%; margin-top: 12px; border: 0;
   background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #fff; }
 button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.primary.saved:disabled { background: #3a3f4b; color: #9aa1ad; opacity: 1; cursor: not-allowed; filter: none; }
 .player-box { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; }
 .player-box iframe, #player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .meta h2 { margin: 16px 0 4px; font-size: 1.2rem; }

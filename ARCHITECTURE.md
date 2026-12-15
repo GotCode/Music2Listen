@@ -1,6 +1,6 @@
-# Music2Listen — Architecture Spec (v3.6.0)
+# Music2Listen — Architecture Spec (v4.0.0)
 
-*Version 3.6.0 - 2026 created by Code4Food - enjoy!*
+*Version 4.0.0 - 2026 created by Code4Food - enjoy!*
 
 ## 1. Requirements
 
@@ -47,6 +47,7 @@
 | Q4 | Wording | "Changes are saved automatically for all sessions" |
 | P1 | Footer "Version x.y.z - 2026 created by Code4Food - enjoy!" | Version filled from `/api/health` (`config.VERSION`) |
 | P2 | Playlist: show the song list, highlight the playing song, click to jump | `/api/info` returns all entries (≤ 300); Playlist panel renders one button per song (number, title, length; private/deleted disabled). Click → `player.playVideoAt(index of video id in player.getPlaylist())`, or `loadVideoById` beyond the player's 200-song limit. `onReady`/`onStateChange` → `getVideoData().video_id` → highlight + scroll within the list; every load creates a fresh `YT.Player` with `videoId` = linked song (or the playlist's first song) and `playerVars {listType:'playlist', list}` — YouTube rejects an empty `videoId`, which in 3.5.0 stopped playlists from playing at all |
+| S1 | Don't save the same file twice (4.0.0) | Front end only (`static/app.js`): a session `Set` of keys `<url>|<format>`; a key is added when a job ends `done` with `saved > 0` and `failed = 0`. `refreshSaveBtn()` (called on load, format change and job end) disables the button, adds class `saved` (grey, `cursor: not-allowed` in `style.css`) and shows "Saved ✓"; `startSave()` also refuses a saved key, which covers auto-save on reload. Cancelled/failed jobs leave the button active; a page reload clears the set |
 | I2 | App icon: ear with music notes flying in | Original SVG → multi-size ICO (16–256 px; simplified art ≤ 32 px); favicon + page logo |
 
 ## 2. Component diagram
@@ -239,7 +240,7 @@ Safety: no admin rights; nothing installed without an explicit Y (or `-Yes`); pa
 | Part | How |
 |---|---|
 | Tool | Inno Setup 6.3+ (`Compil32.exe` GUI → Ctrl+F9, or `ISCC.exe`) |
-| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 3.6.0, publisher Code4Food |
+| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 4.0.0, publisher Code4Food |
 | Scope | `PrivilegesRequired=lowest`, `{autopf}` = `%LOCALAPPDATA%\Programs\Music2Listen`; Windows 10+ |
 | Look | Modern wizard, Music2Listen icon, side banner + corner image generated from the icon (`wizard-*.bmp`, 100 % and 200 % sizes) |
 | Tasks | `installdeps` (checked: install missing Python/FFmpeg/Deno with winget — consent given in the wizard) and `desktopicon` |

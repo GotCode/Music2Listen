@@ -2,7 +2,7 @@
 import os
 
 APP_NAME = "Music2Listen"
-VERSION = "3.6.0"
+VERSION = "4.0.0"
 from pathlib import Path
 
 HOST = os.environ.get("M2L_HOST", "127.0.0.1")

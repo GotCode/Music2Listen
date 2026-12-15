@@ -4,7 +4,7 @@ A local web app: paste a YouTube **video or playlist** URL → it plays in the p
 
 Runs entirely on your own computer at `http://127.0.0.1:5000`.
 
-*Version 3.6.0 - 2026 created by Code4Food - enjoy!*
+*Version 4.0.0 - 2026 created by Code4Food - enjoy!*
 
 ## Options (click **⚙ Options** at the top right; saved on your computer)
 
@@ -37,7 +37,7 @@ If a file name already exists, a number is added (`Song (1).mp3`) — nothing is
 
 ## 1. Install (Windows 10/11)
 
-Run **Music2Listen-Setup-3.6.0.exe** (in `dist\`) — a standard Windows setup wizard:
+Run **Music2Listen-Setup-4.0.0.exe** (in `dist\`) — a standard Windows setup wizard:
 
 1. **Welcome → Install folder** (default `%LOCALAPPDATA%\Programs\Music2Listen`, no administrator rights needed).
 2. **Additional tasks**
@@ -48,7 +48,7 @@ Run **Music2Listen-Setup-3.6.0.exe** (in `dist\`) — a standard Windows setup w
 
 You get Start Menu entries (**Music2Listen**, **Uninstall Music2Listen**), an optional Desktop icon and an entry in **Settings → Apps** (standard uninstall). Running a newer Setup upgrades in place and keeps your options. Uninstalling removes the app and its Python environment; your saved music is never touched, and Python/FFmpeg/Deno stay installed. If component setup fails, Setup shows where the log is (`%TEMP%\Music2Listen-install.log`).
 
-Silent install: `Music2Listen-Setup-3.6.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
+Silent install: `Music2Listen-Setup-4.0.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
 
 **Alternative (script installer):** `Setup.cmd` does the same from a Command Prompt, with Y/N questions in the console.
 
@@ -66,6 +66,7 @@ macOS / Linux / manual: install Python, FFmpeg and Deno, then `./run.sh` (or `ru
 2. Paste any YouTube link (the **×** in the box clears the old one) and click **Load & Play** — the app sorts it out: a playlist link (or a video link that includes `&list=…`) saves the whole playlist, starting playback at that video; a plain video link saves just that video. Auto "Mix" lists (`list=RD…`), Watch later and Liked are treated as the single video.
 3. For a playlist, the **Playlist** panel under the player lists every song with its length. The song playing is highlighted ("Playing 3 of 12") and kept in view; **click any song to jump to it**. Private/deleted videos are greyed out. A link that includes a song (`watch?v=…&list=…`) starts at that song.
 4. While saving, a progress bar shows each item (Downloading → Encoding video → Converting); it disappears when done. **Cancel** stops after/inside the current step.
+5. Once everything is saved, the **Save** button turns grey and reads **Saved ✓**, so the same file can't be saved twice. Load a different link, or change **Save as** (MP3 / MP4 / both) in Options, to save again. After a cancel or a failed song the button stays active so you can retry.
 
 ## Self-healing when YouTube changes
 

@@ -5,6 +5,8 @@ const $ = (sel) => document.querySelector(sel);
 let player = null, apiReady = false, pendingLoad = null;
 let current = null;          // last /api/info result + the URL it came from
 let activeJob = null;        // job id being shown
+// URL + format pairs already saved in this session, so the same file isn't saved twice
+const savedKeys = new Set();
 
 // ---------- helpers ----------
 async function api(path, body) {
@@ -60,6 +62,7 @@ async function saveSetting(k) {
   try {
     const r = await api("/api/settings", { [k]: readSetting(k) });
     fillSettings(r.settings);
+    if (k === "format") refreshSaveBtn();
     setMsg(msg, "Saved ✓", "ok");
     setTimeout(() => { if (msg.textContent === "Saved ✓") setMsg(msg, ""); }, 1500);
   } catch (err) {
@@ -245,6 +248,20 @@ async function loadInfo(url) {
 function saveWhat() {
   return settings ? { mp3: "MP3", mp4: "MP4", both: "MP3 + MP4" }[settings.format] : "MP3";
 }
+function saveKey() { return current ? current.url + "|" + (settings ? settings.format : "mp3") : null; }
+function isSaved() { const k = saveKey(); return !!k && savedKeys.has(k); }
+
+// Save button: grayed out and disabled once this link has been saved in the chosen format
+function refreshSaveBtn() {
+  const b = $("#save-btn");
+  if (!current) return;
+  const done = isSaved();
+  b.classList.toggle("saved", done);
+  b.title = done ? "Already saved. Load another link or change the format in Options to save again." : "";
+  b.textContent = done ? "Saved ✓"
+    : current.type === "playlist" ? `Save all ${current.count}` : `Save ${saveWhat()}`;
+  if (!activeJob) b.disabled = done;
+}
 
 // ---------- playlist song list (click to jump, highlights the song playing) ----------
 function renderPlaylist(info) {
@@ -314,7 +331,7 @@ function showInfo(info) {
   $("#details").textContent = isList
     ? ["Playlist", info.uploader, `${info.count} videos`].filter(Boolean).join(" · ")
     : [info.uploader, fmtDuration(info.duration)].filter(Boolean).join(" · ");
-  $("#save-btn").textContent = info.type === "playlist" ? `Save all ${info.count}` : `Save ${saveWhat()}`;
+  refreshSaveBtn();
   (info.notes || []).forEach((n) => $("#notes").appendChild(li(n)));
   $("#video-section").hidden = false;
 }
@@ -335,7 +352,8 @@ $("#cancel-btn").addEventListener("click", async () => {
 });
 
 async function startSave() {
-  if (!current || activeJob) return;
+  if (!current || activeJob || isSaved()) return;
+  const key = saveKey();
   $("#save-btn").disabled = true;
   $("#cancel-btn").hidden = false; $("#cancel-btn").disabled = false;
   $("#items").replaceChildren();
@@ -345,13 +363,16 @@ async function startSave() {
   try {
     const { job_id } = await api("/api/download", { url: current.url });
     activeJob = job_id;
-    await pollJob(job_id);
+    const job = await pollJob(job_id);
+    // Only lock the button when everything saved; a cancel or a failure can be retried
+    if (job.status === "done" && !job.failed && job.saved > 0) savedKeys.add(key);
   } catch (err) {
     $("#progress-wrap").hidden = true;
     setMsg($("#result"), err.message, "error");
   } finally {
     activeJob = null;
     $("#save-btn").disabled = false;
+    refreshSaveBtn();
     $("#cancel-btn").hidden = true;
     checkHealth();
   }
@@ -405,7 +426,7 @@ async function pollJob(jobId) {
       } else {
         throw new Error(job.error || (job.items[0] && job.items[0].error) || "Save failed");
       }
-      return;
+      return job;
     }
     await new Promise((r) => setTimeout(r, 1000));
   }

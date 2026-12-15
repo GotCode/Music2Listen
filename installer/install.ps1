@@ -20,7 +20,7 @@ param(
 # critical cmdlets use -ErrorAction Stop and exit codes are checked explicitly.
 $ErrorActionPreference = 'Continue'
 $AppName    = 'Music2Listen'
-$AppVersion = '3.6.0'
+$AppVersion = '4.0.0'
 $Publisher  = 'Code4Food'
 $Port       = 5000
 $SourceRoot = Split-Path -Parent $PSScriptRoot
