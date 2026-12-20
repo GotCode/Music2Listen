@@ -1,0 +1,6 @@
+Music2Listen.log
+music2listen.log
+settings.json
+__pycache__/
+.pytest_cache/
+.venv/

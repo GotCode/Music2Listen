@@ -2,7 +2,7 @@
 
 - Opens Music2Listen in its own window (Edge/Chrome "app" window: no tabs or address bar,
   own taskbar button with the Music2Listen icon), falling back to the default browser.
-- Runs without a console (pythonw); output goes to music2listen.log.
+- Runs without a console (pythonw); output goes to Music2Listen.log (see logbook.py).
 - Closes itself when no app window has been open for a while and nothing is being saved.
 """
 from __future__ import annotations
@@ -16,9 +16,10 @@ import webbrowser
 from pathlib import Path
 
 import config
+import logbook
 
 APP_DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / config.APP_NAME
-LOG_FILE = Path(__file__).resolve().parent / "music2listen.log"
+LOG_FILE = logbook.LOG_FILE
 # Browsers throttle timers in minimized windows to ~1/min, so allow a generous gap.
 IDLE_EXIT_SEC = 180
 STARTUP_GRACE_SEC = 120
@@ -29,8 +30,7 @@ def redirect_output_if_windowless() -> None:
     if sys.stdout is not None and sys.stderr is not None:
         return
     try:
-        if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1_000_000:
-            LOG_FILE.unlink()
+        logbook.trim()
         log = open(LOG_FILE, "a", encoding="utf-8", buffering=1)  # noqa: SIM115
     except OSError:
         log = open(os.devnull, "w")  # noqa: SIM115

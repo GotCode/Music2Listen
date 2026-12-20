@@ -7,7 +7,7 @@
 ; Python environment) is done by install.ps1 -RuntimeOnly, run hidden at the end of setup.
 
 #define AppName      "Music2Listen"
-#define AppVersion   "4.0.0"
+#define AppVersion   "4.1.0"
 #define AppPublisher "Code4Food"
 #define AppExeArgs   "--window"
 
@@ -96,7 +96,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 Type: filesandordirs; Name: "{app}\.venv"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: files; Name: "{app}\settings.json"
-Type: files; Name: "{app}\music2listen.log"
+Type: files; Name: "{app}\Music2Listen.log"
 Type: filesandordirs; Name: "{localappdata}\{#AppName}"
 Type: dirifempty; Name: "{app}"
 

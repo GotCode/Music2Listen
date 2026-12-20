@@ -5,6 +5,8 @@ const $ = (sel) => document.querySelector(sel);
 let player = null, apiReady = false, pendingLoad = null;
 let current = null;          // last /api/info result + the URL it came from
 let activeJob = null;        // job id being shown
+// Shown when a YouTube link can't be looked up or played; the details go to Music2Listen.log
+const NO_RIGHTS = "No right to this downloadable media";
 // URL + format pairs already saved in this session, so the same file isn't saved twice
 const savedKeys = new Set();
 
@@ -24,6 +26,15 @@ function fmtDuration(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
 }
+// Report the page's own errors (YouTube player, script errors) to Music2Listen.log
+function reportError(where, message) {
+  try {
+    fetch("/api/client-error", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ where, message: String(message).slice(0, 500) }) }).catch(() => {});
+  } catch (_) { /* never let reporting break the page */ }
+}
+window.addEventListener("error", (e) => reportError("script", `${e.message} (${e.filename}:${e.lineno})`));
+window.addEventListener("unhandledrejection", (e) => reportError("script", (e.reason && e.reason.message) || e.reason));
 function li(text, cls) { const el = document.createElement("li"); el.textContent = text; if (cls) el.className = cls; return el; }
 
 // ---------- settings (stored on this computer by the app) ----------
@@ -124,6 +135,7 @@ function showOptions(open) {
   document.body.classList.toggle("show-options", open);
   $("#options-tab").hidden = !open;
   $("#options-btn").setAttribute("aria-expanded", String(open));
+  $("#options-btn").hidden = open;          // hidden while Options is open; Done closes the view
   $("#options-btn").classList.toggle("active", open);
   if (!open && dirty.has("save_dir")) { dirty.delete("save_dir"); saveSetting("save_dir"); }
   window.scrollTo({ top: 0 });
@@ -189,7 +201,8 @@ function play(info) {
       onError: (e) => {
         const reasons = { 2: "invalid video ID", 5: "HTML5 player error", 100: "video not found or private",
           101: "owner doesn't allow embedding", 150: "owner doesn't allow embedding", 153: "player configuration error" };
-        setMsg($("#result"), `Can't play this video here (${reasons[e.data] || "error " + e.data}). Saving still works.`, "warn");
+        setMsg($("#result"), NO_RIGHTS, "warn");
+        reportError("player", `${(current && current.url) || ""} - YouTube player error ${e.data} (${reasons[e.data] || "unknown"})`);
       },
     },
   };

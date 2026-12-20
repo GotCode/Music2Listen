@@ -21,10 +21,12 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, g, jsonify, redirect, request, send_from_directory
+from werkzeug.exceptions import HTTPException
 
 import config
 import desktop
+import logbook
 import library
 import media
 import settings
@@ -32,7 +34,9 @@ from jobs import base_opts, friendly_error, jobs, with_self_healing
 from updater import ytdlp
 from urls import parse_youtube_url, playlist_url, sanitize_filename, video_url
 
-LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", config.HOST}
+LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", config.HOST, config.PAGE_HOST}
+# Shown when a YouTube link can't be looked up or played (the details go to Music2Listen.log)
+NO_RIGHTS = "No right to this downloadable media"
 BASE_DIR = Path(__file__).resolve().parent
 app = Flask(__name__, static_folder=str(BASE_DIR / "static"), static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
@@ -43,8 +47,14 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 # --------------------------------------------------------------------------
 @app.before_request
 def guard_request():
-    if request.host.rsplit(":", 1)[0].strip("[]") not in LOCAL_HOSTNAMES:
+    hostname = request.host.rsplit(":", 1)[0].strip("[]")
+    if hostname not in LOCAL_HOSTNAMES:
         abort(403)
+    # YouTube refuses to embed many music videos (error 150) on a page served from a bare IP
+    # address, but plays them on http://localhost. Send the page itself there.
+    if request.method == "GET" and request.path == "/" and hostname == "127.0.0.1" \
+            and config.PAGE_HOST == "localhost":
+        return redirect(f"http://localhost:{config.PORT}/", code=302)
     if request.method == "POST":
         origin = request.headers.get("Origin")
         if origin and urlparse(origin).hostname not in LOCAL_HOSTNAMES:
@@ -67,7 +77,21 @@ def security_headers(resp):
     resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"  # YouTube embeds need it
     # Never show a stale page after an update
     resp.headers["Cache-Control"] = "no-store"
+    # Diagnostics: every failed API operation is written to Music2Listen.log
+    if resp.status_code >= 400 and request.path.startswith("/api/") and not g.get("logged"):
+        data = resp.get_json(silent=True) if resp.is_json else None
+        msg = data.get("error") if isinstance(data, dict) else resp.status
+        logbook.error("api", f"{request.method} {request.path} -> {resp.status_code}: {msg}")
     return resp
+
+
+@app.errorhandler(Exception)
+def unexpected_error(err):
+    if isinstance(err, HTTPException):
+        return jsonify(error=getattr(err, "description", "Request error")), err.code
+    logbook.error("server", f"{request.method} {request.path}: unexpected error", err)
+    g.logged = True
+    return jsonify(error="Unexpected error (details in Music2Listen.log)"), 500
 
 
 @app.errorhandler(400)
@@ -140,7 +164,9 @@ def info():
     try:
         data = with_self_healing(lookup, notes.append)
     except Exception as exc:  # noqa: BLE001
-        return jsonify(error=friendly_error(exc), notes=notes), 502
+        g.logged = True
+        logbook.error("lookup", f"{target.get('list_id') or target.get('video_id')}: {friendly_error(exc)}")
+        return jsonify(error=NO_RIGHTS, notes=notes), 502
 
     if target["mode"] == "playlist":
         entries = [{"video_id": e.get("id"), "title": e.get("title"), "duration": e.get("duration")}
@@ -201,6 +227,16 @@ def manifest():
                   {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"}],
     }
     return app.response_class(json.dumps(data), mimetype="application/manifest+json")
+
+
+@app.post("/api/client-error")
+def client_error():
+    """The page reports its own errors here (YouTube player errors, script errors)."""
+    data = body()
+    where = re.sub(r"[^a-z0-9 _-]", "", str(data.get("where", "page")).lower())[:40] or "page"
+    logbook.error(f"page {where}", str(data.get("message", ""))[:500])
+    g.logged = True
+    return jsonify(ok=True)
 
 
 @app.post("/api/ping")
@@ -327,12 +363,13 @@ def main() -> None:
     if args.window:
         desktop.redirect_output_if_windowless()
     refresh_windows_path()
-    url = f"http://{config.HOST}:{config.PORT}"
+    url = f"http://{config.HOST}:{config.PORT}"          # API calls between copies of the app
+    page_url = f"http://{config.PAGE_HOST}:{config.PORT}"  # the page (YouTube player) - see config.PAGE_HOST
     show = desktop.open_app_window if args.window else webbrowser.open
 
     running = running_version(url)
     if running == config.VERSION:
-        show(url)                       # already running: just open another window
+        show(page_url)                  # already running: just open another window
         return
     if running is not None and not replace_running(url):
         desktop.message_box(
@@ -340,24 +377,29 @@ def main() -> None:
             "Close its black console window, then open Music2Listen again.")
         return
 
-    print(f"{config.APP_NAME} {config.VERSION} running at {url}")
+    logbook.trim()
+    logbook.info("start", f"{config.APP_NAME} {config.VERSION} at {page_url}")
+    print(f"{config.APP_NAME} {config.VERSION} running at {page_url}")
     print(f"Files will be saved to: {settings.load()['save_dir']}")
     # Background maintenance of earlier saves: fix owner-only permissions (Windows), then
     # add missing cover art / clear comments in MP3s made by Music2Listen.
     def maintenance() -> None:
         time.sleep(5)
-        s = settings.load()
-        dirs = {s["save_dir"], str(config.DOWNLOAD_DIR)}
-        if sys.platform == "win32":
-            print(f"Permission repair: fixed {desktop.repair_permissions(dirs)} file(s)")
-        print(f"Saved songs: {library.fix_saved_songs(dirs, save_jpg=s['cover'])}")
+        try:
+            s = settings.load()
+            dirs = {s["save_dir"], str(config.DOWNLOAD_DIR)}
+            if sys.platform == "win32":
+                print(f"Permission repair: fixed {desktop.repair_permissions(dirs)} file(s)")
+            print(f"Saved songs: {library.fix_saved_songs(dirs, save_jpg=s['cover'])}")
+        except Exception as exc:  # noqa: BLE001
+            logbook.error("start-up maintenance", exc, exc)
     threading.Thread(target=maintenance, daemon=True).start()
     if args.window:
         lifecycle.start_watchdog()
     else:
         print("Keep this window open while using the app. Close it to stop Music2Listen.")
     if config.OPEN_BROWSER:
-        threading.Timer(1.0, lambda: show(url)).start()
+        threading.Timer(1.0, lambda: show(page_url)).start()
     app.run(host=config.HOST, port=config.PORT, debug=False, threaded=True)
 
 

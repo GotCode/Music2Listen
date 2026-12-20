@@ -1,6 +1,6 @@
-# Music2Listen — Architecture Spec (v4.0.0)
+# Music2Listen — Architecture Spec (v4.1.0)
 
-*Version 4.0.0 - 2026 created by Code4Food - enjoy!*
+*Version 4.1.0 - 2026 created by Code4Food - enjoy!*
 
 ## 1. Requirements
 
@@ -48,13 +48,18 @@
 | P1 | Footer "Version x.y.z - 2026 created by Code4Food - enjoy!" | Version filled from `/api/health` (`config.VERSION`) |
 | P2 | Playlist: show the song list, highlight the playing song, click to jump | `/api/info` returns all entries (≤ 300); Playlist panel renders one button per song (number, title, length; private/deleted disabled). Click → `player.playVideoAt(index of video id in player.getPlaylist())`, or `loadVideoById` beyond the player's 200-song limit. `onReady`/`onStateChange` → `getVideoData().video_id` → highlight + scroll within the list; every load creates a fresh `YT.Player` with `videoId` = linked song (or the playlist's first song) and `playerVars {listType:'playlist', list}` — YouTube rejects an empty `videoId`, which in 3.5.0 stopped playlists from playing at all |
 | S1 | Don't save the same file twice (4.0.0) | Front end only (`static/app.js`): a session `Set` of keys `<url>|<format>`; a key is added when a job ends `done` with `saved > 0` and `failed = 0`. `refreshSaveBtn()` (called on load, format change and job end) disables the button, adds class `saved` (grey, `cursor: not-allowed` in `style.css`) and shows "Saved ✓"; `startSave()` also refuses a saved key, which covers auto-save on reload. Cancelled/failed jobs leave the button active; a page reload clears the set |
+| T1 | Music videos must play in the app window (4.1) | YouTube refuses to embed many record-label videos (player error 150, `errorCode: auth`) on a page whose origin is a bare IP (`http://127.0.0.1:5000`) but plays them on `http://localhost:5000`. `config.PAGE_HOST` (default `localhost`, env `M2L_PAGE_HOST`) is the address the window/browser opens; the server still binds to 127.0.0.1; `GET /` on host 127.0.0.1 is redirected (302) to localhost; API calls between copies keep using 127.0.0.1 |
+| T2 | A YouTube URL that won't load reports "No right to this downloadable media" (4.1) | `/api/info` failures return `502 {error: NO_RIGHTS}`; YouTube player `onError` shows the same text. The real reason is logged (T3). Malformed links still get "Please enter a valid YouTube … URL" |
+| T3 | All operation errors logged to `Music2Listen.log` (4.1) | `logbook.py`: timestamped `ERROR [where] message` lines (+ traceback for unexpected errors) in the app folder, fallback `%LOCALAPPDATA%\Music2Listen`; trimmed at start-up past 1 MB. Sources: lookup failures, every `/api/*` response ≥ 400 (`after_request`), unhandled exceptions (`errorhandler(Exception)` → 500), per-song and per-job save errors, failed yt-dlp self-updates, start-up maintenance, and page-side errors via `POST /api/client-error` (player error codes, script errors). The windowless app's console output goes to the same file |
+| T4 | Fall back to the posted default quality (4.1) | If yt-dlp reports "Requested format is not available" for the chosen video quality (MP4) or for the audio-only stream (MP3), `_save_one` re-opens the video without a `format` (yt-dlp's default = best as posted, merged to MP4) and adds the note "chosen quality not offered - saved the posted default quality"; logged as INFO |
+| T5 | Options view & footer (4.1) | Save-folder button renamed **Use Download Folder**; the "Saving to … · v… · yt-dlp …" line is hidden (kept in the DOM for scripts); *Update yt-dlp* moved to its own row; the **⚙ Options** button is hidden while Options is open and **Done** (or Esc) closes it; footer: "Respect copyright laws. Only download media that is free to use or that you have permission to download." centred |
 | I2 | App icon: ear with music notes flying in | Original SVG → multi-size ICO (16–256 px; simplified art ≤ 32 px); favicon + page logo |
 
 ## 2. Component diagram
 
 ```
 ┌──────────────────────────── Your computer ────────────────────────────┐
-│ Browser  http://127.0.0.1:5000                                        │
+│ Browser  http://localhost:5000  (server bound to 127.0.0.1)           │
 │ ┌──────────────────────────────┐     ┌──────────────────┐             │
 │ │ index.html · app.js · css    │────▶│ YouTube IFrame   │─────────────┼─▶ youtube.com (playback)
 │ │ options · player · progress  │     └──────────────────┘             │
@@ -143,6 +148,7 @@ Permanent errors (no retry/update): private, unavailable, removed, members-only,
 | `POST /api/update-ytdlp` | `{}` | `{ok, message, version}` |
 | `POST /api/fix-songs` | `{}` | `{scanned, covered, cleared, lyrics, no_cover, skipped}` |
 | `POST /api/repair-permissions` | `{}` | `{fixed}` — number of files whose permissions were reset |
+| `POST /api/client-error` | `{where, message}` | `{ok}` — page-side error (player/script) written to `Music2Listen.log` |
 | `POST /api/ping` | `{}` | `{ok}` — sent every 20 s by each open window |
 | `POST /api/shutdown` | `{force?}` | `{ok}`; `409` while saving unless forced — used by a newer copy to replace an older one |
 | `GET /manifest.webmanifest` | — | web app manifest (name, icons 192/512) |
@@ -186,6 +192,7 @@ music2listen/
 ├── desktop.py      app window (Edge/Chrome --app), idle exit, log redirect, message box
 ├── id3lite.py      minimal ID3v2.3 reader/writer (USLT, WOAS, APIC, drop COMM)
 ├── library.py      'Update saved songs': add missing art, fix lyrics, clear comments
+├── logbook.py      Music2Listen.log: timestamped operation errors (T3)
 ├── media.py        cover fetch, FFmpeg runner (progress/cancel), MP3 + MP4 creation, tags
 ├── static/         index.html, app.js, style.css
 ├── requirements.txt  flask, yt-dlp[default]
@@ -223,8 +230,8 @@ Music2Listen-Setup.zip
 | 8. Register | `HKCU\…\Uninstall\Music2Listen` (name, version, publisher, icon, size, uninstall command) → appears in Settings → Apps |
 
 Runtime support for installed use (`app.py --window`, launched by the shortcuts with `pythonw.exe`):
-- **Own window**: `desktop.open_app_window()` starts Edge (or Chrome) with `--app=http://127.0.0.1:5000` and a private profile in `%LOCALAPPDATA%\Music2Listen\window` → a standalone window and taskbar button using the app icon (favicon + web manifest). Falls back to the default browser.
-- **No console**: stdout/stderr go to `music2listen.log` in the install folder (trimmed at 1 MB).
+- **Own window**: `desktop.open_app_window()` starts Edge (or Chrome) with `--app=http://localhost:5000` (`config.PAGE_HOST`) and a private profile in `%LOCALAPPDATA%\Music2Listen\window` → a standalone window and taskbar button using the app icon (favicon + web manifest). Falls back to the default browser.
+- **No console**: stdout/stderr go to `Music2Listen.log` in the install folder, alongside the error log (trimmed at 1 MB).
 - **No pop-up windows**: in windowless mode Windows would open a console for each console program; `hide_child_consoles()` wraps `subprocess.Popen` to add `CREATE_NO_WINDOW` (unless a caller explicitly asks for a new/detached console).
 - **Lifecycle**: each window pings `/api/ping` every 20 s; a watchdog exits the server when no ping for 180 s (minimized windows are throttled) and no job is queued/running; 120 s grace at startup.
 - **Single instance, version-aware**: same version already running → just open another window; older copy → `POST /api/shutdown` then start; very old copies (v1, no shutdown endpoint) → a Windows message box says to close the old console window. The installer also stops any `python … app.py` holding port 5000 (after asking).
@@ -240,7 +247,7 @@ Safety: no admin rights; nothing installed without an explicit Y (or `-Yes`); pa
 | Part | How |
 |---|---|
 | Tool | Inno Setup 6.3+ (`Compil32.exe` GUI → Ctrl+F9, or `ISCC.exe`) |
-| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 4.0.0, publisher Code4Food |
+| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 4.1.0, publisher Code4Food |
 | Scope | `PrivilegesRequired=lowest`, `{autopf}` = `%LOCALAPPDATA%\Programs\Music2Listen`; Windows 10+ |
 | Look | Modern wizard, Music2Listen icon, side banner + corner image generated from the icon (`wizard-*.bmp`, 100 % and 200 % sizes) |
 | Tasks | `installdeps` (checked: install missing Python/FFmpeg/Deno with winget — consent given in the wizard) and `desktopicon` |

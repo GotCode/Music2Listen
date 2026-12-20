@@ -2,19 +2,19 @@
 
 A local web app: paste a YouTube **video or playlist** URL → it plays in the page → each item is saved as **MP3 audio, MP4 video, or both**, with cover art, lyrics and file properties filled in.
 
-Runs entirely on your own computer at `http://127.0.0.1:5000`.
+Runs entirely on your own computer at `http://localhost:5000` (the server only listens on this PC, 127.0.0.1).
 
-*Version 4.0.0 - 2026 created by Code4Food - enjoy!*
+*Version 4.1.0 - 2026 created by Code4Food - enjoy!*
 
 ## Options (click **⚙ Options** at the top right; saved on your computer)
 
 | Setting | Default | Notes |
 |---|---|---|
-| Save folder | system **Downloads** folder | Type a full path or click **Browse…** (opens a folder window on your computer — it may appear behind the browser). **Downloads** button restores the default. A missing folder is created if its parent exists. |
+| Save folder | system **Downloads** folder | Type a full path or click **Browse…** (opens a folder window on your computer — it may appear behind the browser). **Use Download Folder** button restores the default. A missing folder is created if its parent exists. |
 | Auto create playlist name folder for saved files | on | Creates `<save folder>\<Playlist name>\` for all files from a playlist |
 | Save as | MP3 audio | MP3 · MP4 video · MP3 + MP4 |
-| MP3 bitrate | 192 kbps | 192 · 224 · 256 · 320 (project rule: at least 192) |
-| Video quality (MP4) | HD (1080p) | SD (360p) · Standard (480p) · High (720p) · HD (1080p) — the best video at or below that resolution, saved as-is (no re-encoding). H.264 is preferred so it plays on Windows without extra codecs |
+| MP3 bitrate | 192 kbps | 192 · 224 · 256 · 320 (project rule: at least 192). If YouTube doesn't offer an audio-only stream for a video, the audio is taken from the video's default (as-posted) stream instead |
+| Video quality (MP4) | HD (1080p) | SD (360p) · Standard (480p) · High (720p) · HD (1080p) — the best video at or below that resolution, saved as-is (no re-encoding). H.264 is preferred so it plays on Windows without extra codecs. If the chosen quality isn't offered for a video, the video's default (as-posted) quality is saved and the item shows a note |
 | Save lyrics | on | `<title>-lyric.txt` from the video's captions (also embedded in the MP3) |
 | Save the cover image as an additional file | on | Also save the video's image as `<title>.jpg`. The image is **always** embedded as the MP3/MP4 artwork, whatever this option says |
 | Auto-save | on | Saving starts as soon as a video/playlist loads |
@@ -37,7 +37,7 @@ If a file name already exists, a number is added (`Song (1).mp3`) — nothing is
 
 ## 1. Install (Windows 10/11)
 
-Run **Music2Listen-Setup-4.0.0.exe** (in `dist\`) — a standard Windows setup wizard:
+Run **Music2Listen-Setup-4.1.0.exe** (in `dist\`) — a standard Windows setup wizard:
 
 1. **Welcome → Install folder** (default `%LOCALAPPDATA%\Programs\Music2Listen`, no administrator rights needed).
 2. **Additional tasks**
@@ -48,7 +48,7 @@ Run **Music2Listen-Setup-4.0.0.exe** (in `dist\`) — a standard Windows setup w
 
 You get Start Menu entries (**Music2Listen**, **Uninstall Music2Listen**), an optional Desktop icon and an entry in **Settings → Apps** (standard uninstall). Running a newer Setup upgrades in place and keeps your options. Uninstalling removes the app and its Python environment; your saved music is never touched, and Python/FFmpeg/Deno stay installed. If component setup fails, Setup shows where the log is (`%TEMP%\Music2Listen-install.log`).
 
-Silent install: `Music2Listen-Setup-4.0.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
+Silent install: `Music2Listen-Setup-4.1.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
 
 **Alternative (script installer):** `Setup.cmd` does the same from a Command Prompt, with Y/N questions in the console.
 
@@ -62,11 +62,12 @@ macOS / Linux / manual: install Python, FFmpeg and Deno, then `./run.sh` (or `ru
 
 ## 3. Use it
 
-1. Optionally click **⚙ Options** (top right) to open the Options tab; **Done** (or Esc) returns. Every change is saved immediately and kept for the next session. The bottom of the Options tab shows the save folder, app and yt-dlp versions, and the **Update yt-dlp** link.
+1. Optionally click **⚙ Options** (top right) to open the Options view. The **Options** button is hidden while it is open; **Done** (or Esc) closes it. Every change is saved immediately and kept for the next session. **Update yt-dlp** is at the bottom of the Options view.
 2. Paste any YouTube link (the **×** in the box clears the old one) and click **Load & Play** — the app sorts it out: a playlist link (or a video link that includes `&list=…`) saves the whole playlist, starting playback at that video; a plain video link saves just that video. Auto "Mix" lists (`list=RD…`), Watch later and Liked are treated as the single video.
 3. For a playlist, the **Playlist** panel under the player lists every song with its length. The song playing is highlighted ("Playing 3 of 12") and kept in view; **click any song to jump to it**. Private/deleted videos are greyed out. A link that includes a song (`watch?v=…&list=…`) starts at that song.
 4. While saving, a progress bar shows each item (Downloading → Encoding video → Converting); it disappears when done. **Cancel** stops after/inside the current step.
-5. Once everything is saved, the **Save** button turns grey and reads **Saved ✓**, so the same file can't be saved twice. Load a different link, or change **Save as** (MP3 / MP4 / both) in Options, to save again. After a cancel or a failed song the button stays active so you can retry.
+5. If a link can't be looked up or played, the app shows **No right to this downloadable media**; the exact reason is written to `Music2Listen.log`.
+6. Once everything is saved, the **Save** button turns grey and reads **Saved ✓**, so the same file can't be saved twice. Load a different link, or change **Save as** (MP3 / MP4 / both) in Options, to save again. After a cancel or a failed song the button stays active so you can retry.
 
 ## Self-healing when YouTube changes
 
@@ -79,12 +80,15 @@ If an item fails twice for a reason an update could fix, the app automatically r
 | `M2L_DOWNLOAD_DIR` | `~/Downloads` | default save folder (before Settings change it) |
 | `M2L_SETTINGS` | `settings.json` in app folder | settings file location |
 | `M2L_PORT` | `5000` | local port |
+| `M2L_PAGE_HOST` | `localhost` | address the page opens at (YouTube refuses many music videos on `127.0.0.1`) |
 | `M2L_MAX_DURATION` | `10800` | longest video allowed (seconds) |
 | `M2L_MAX_PLAYLIST` | `300` | most items from one playlist |
 | `M2L_OPEN_BROWSER` | `1` | `0` = don't auto-open the browser |
 
 ## Troubleshooting
 
+- **Where are the error details?** — every failed operation (lookups, saves, server errors, yt-dlp updates, YouTube player errors) is written with a time stamp to `Music2Listen.log` in the app folder (`D:\Programs\Music2Listen` or wherever you installed it; `%LOCALAPPDATA%\Music2Listen` if that folder can't be written). It is cleared when it passes 1 MB.
+- **Music video shows "This video is unavailable" in the player** — fixed in 4.1: YouTube refuses to play many record-label videos in a page at `127.0.0.1`, so the app now opens at `http://localhost:5000` (old `127.0.0.1` bookmarks are redirected).
 - **"Save folder problem"** — the saved folder was removed or is read-only; pick another in Options.
 - **Browse… does nothing visible** — the folder window may be behind the browser; check the taskbar. If unavailable, type the path.
 - **MP4 is lower resolution than expected** — the video may not exist at that quality, or only in a codec Windows can't play without extras; choose a lower quality or check the source.

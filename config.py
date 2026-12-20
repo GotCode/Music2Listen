@@ -2,11 +2,14 @@
 import os
 
 APP_NAME = "Music2Listen"
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 from pathlib import Path
 
 HOST = os.environ.get("M2L_HOST", "127.0.0.1")
 PORT = int(os.environ.get("M2L_PORT", "5000"))
+# Address the page is opened at. YouTube refuses to embed many music videos (error 150) on a
+# page served from a bare IP such as 127.0.0.1, but plays them on "localhost" (4.1).
+PAGE_HOST = os.environ.get("M2L_PAGE_HOST", "localhost" if HOST in ("127.0.0.1", "localhost") else HOST)
 # Default save folder (changeable in the app's Settings)
 DOWNLOAD_DIR = Path(os.environ.get("M2L_DOWNLOAD_DIR", str(Path.home() / "Downloads"))).expanduser()
 OPEN_BROWSER = os.environ.get("M2L_OPEN_BROWSER", "1") == "1"

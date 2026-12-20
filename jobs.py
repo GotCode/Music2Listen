@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import shutil
+from contextlib import ExitStack
 import tempfile
 import threading
 import time
@@ -10,6 +11,7 @@ import uuid
 from pathlib import Path
 
 import config
+import logbook
 import media
 import settings
 from updater import ytdlp
@@ -28,6 +30,15 @@ PERMANENT_ERRORS = (
 
 class Cancelled(Exception):
     pass
+
+
+# yt-dlp's message when the chosen quality/format isn't offered for a video
+FORMAT_MISSING = ("requested format is not available", "requested format not available")
+
+
+def format_missing(exc: BaseException) -> bool:
+    low = str(exc).lower()
+    return any(k in low for k in FORMAT_MISSING)
 
 
 def make_work_dir() -> Path:
@@ -103,6 +114,7 @@ def with_self_healing(fn, on_note=lambda m: None, is_cancelled=lambda: False):
                 on_note(res["message"])
                 if res.get("ok"):
                     continue
+                logbook.error("yt-dlp update", res.get("message"))
             raise
 
 
@@ -225,6 +237,7 @@ class JobStore:
                         raise
                     except Exception as exc:  # noqa: BLE001 - keep going through the playlist
                         self._item(jid, idx, status="error", error=friendly_error(exc))
+                        logbook.error("save", f"{entry['id']} ({opts['format']}): {friendly_error(exc)}")
                         with self._lock:
                             self._jobs[jid]["failed"] += 1
 
@@ -236,6 +249,7 @@ class JobStore:
                 self._set(jid, status="cancelled", phase=None)
             except Exception as exc:  # noqa: BLE001
                 self._set(jid, status="error", phase=None, error=friendly_error(exc))
+                logbook.error("save job", f"{target.get('list_id') or target.get('video_id')}: {friendly_error(exc)}")
 
     def _resolve_playlist(self, list_id: str) -> dict:
         with ytdlp.use() as yt_dlp:
@@ -282,8 +296,22 @@ class JobStore:
                                    "progress_hooks": [hook]}
                 if want_video:
                     o["merge_output_format"] = "mp4"
-                with yt_dlp.YoutubeDL(o) as ydl:
-                    info = ydl.extract_info(src, download=False)
+                with ExitStack() as stack:
+                    ydl = stack.enter_context(yt_dlp.YoutubeDL(o))
+                    try:
+                        info = ydl.extract_info(src, download=False)
+                    except Exception as exc:  # noqa: BLE001
+                        if not format_missing(exc):
+                            raise
+                        # The chosen video/audio quality isn't offered for this video: use the
+                        # quality it was posted with (yt-dlp's default choice) instead (4.1).
+                        logbook.info("quality", f"{video_id}: chosen quality not offered, "
+                                                f"using the posted default ({friendly_error(exc)})")
+                        stack.close()
+                        ydl = stack.enter_context(yt_dlp.YoutubeDL(
+                            {k: v for k, v in o.items() if k != "format"}))
+                        info = ydl.extract_info(src, download=False)
+                        warnings.append("chosen quality not offered - saved the posted default quality")
                     check_downloadable(info)
                     title = info.get("title") or video_id
                     self._item(jid, idx, title=title)

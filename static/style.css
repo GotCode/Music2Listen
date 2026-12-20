@@ -106,6 +106,10 @@ body.show-options #url-form, body.show-options #main-tab { display: none; }
 .repair-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .repair-row button { padding: 9px 14px; font-size: .92rem; }
 .about-line { margin: 4px 0 0; }
+.about-line[hidden] { display: none; }
+/* 4.1: the Options button is hidden while the Options view is open; Done closes it */
+body.show-options #options-btn { display: none; }
+footer .legal { text-align: center; max-width: 640px; margin: 0 auto; }
 #form-msg:empty { min-height: 0; margin: 0; }
 
 /* --- v3.5: playlist song list --- */
