@@ -60,6 +60,7 @@ Source: "..\updater.py";       DestDir: "{app}"; Flags: ignoreversion
 Source: "..\captions.py";      DestDir: "{app}"; Flags: ignoreversion
 Source: "..\id3lite.py";       DestDir: "{app}"; Flags: ignoreversion
 Source: "..\library.py";       DestDir: "{app}"; Flags: ignoreversion
+Source: "..\logbook.py";       DestDir: "{app}"; Flags: ignoreversion
 Source: "..\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md";        DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ARCHITECTURE.md";  DestDir: "{app}"; Flags: ignoreversion

@@ -111,3 +111,14 @@ def test_falls_back_to_posted_default_quality(monkeypatch, tmp_path, fmt):
 def test_other_errors_do_not_trigger_fallback():
     assert jobs.format_missing(RuntimeError("Requested format is not available"))
     assert not jobs.format_missing(RuntimeError("Private video"))
+
+
+def test_installers_ship_every_app_module():
+    """Every top-level .py module must be copied by both installers (Setup.exe and Setup.cmd)."""
+    modules = sorted(p.name for p in ROOT.glob("*.py"))
+    iss = (ROOT / "installer" / "Music2Listen.iss").read_text(encoding="utf-8")
+    ps1 = (ROOT / "installer" / "install.ps1").read_text(encoding="utf-8")
+    missing_iss = [m for m in modules if f'Source: "..\\{m}"' not in iss]
+    missing_ps1 = [m for m in modules if f"'{m}'" not in ps1]
+    assert not missing_iss, f"Music2Listen.iss [Files] is missing {missing_iss}"
+    assert not missing_ps1, f"install.ps1 $files is missing {missing_ps1}"
