@@ -30,6 +30,7 @@ import logbook
 import library
 import media
 import settings
+import tracks as tracklib
 from jobs import base_opts, friendly_error, jobs, with_self_healing
 from updater import ytdlp
 from urls import parse_youtube_url, playlist_url, sanitize_filename, video_url
@@ -39,7 +40,7 @@ LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", config.HOST, config.PAGE_HOST}
 NO_RIGHTS = "No right to this downloadable media"
 BASE_DIR = Path(__file__).resolve().parent
 app = Flask(__name__, static_folder=str(BASE_DIR / "static"), static_url_path="/static")
-app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024   # room for a long track list
 
 
 # --------------------------------------------------------------------------
@@ -181,6 +182,7 @@ def info():
     return jsonify(
         type="video", video_id=target["video_id"], list_id=target["list_id"],
         title=data.get("title"), uploader=data.get("uploader"), duration=data.get("duration"),
+        chapters=tracklib.normalize(data.get("chapters")),
         filename=sanitize_filename(data.get("title") or target["video_id"]) + ".mp3", notes=notes)
 
 
@@ -195,6 +197,53 @@ def download():
     if ytdlp.module is None or not media.ffmpeg_available():
         return jsonify(error="yt-dlp and ffmpeg must be installed (see README)."), 500
     return jsonify(job_id=jobs.start(target, options)), 202
+
+
+def video_and_tracks(data: dict) -> tuple[str, list[dict]]:
+    video_id = parse_target(data)["video_id"]
+    if not video_id:
+        abort(400, description="Load a single video first.")
+    track_list = tracklib.normalize(data.get("tracks"))
+    if not track_list:
+        abort(400, description="No tracks found. Use one time per track, e.g. 03:28 Song name.")
+    return video_id, track_list
+
+
+@app.post("/api/tracks/parse")
+def parse_tracks():
+    return jsonify(tracklib.parse(body().get("text")))
+
+
+@app.post("/api/tracks/status")
+def track_status():
+    """Is there a saved MP3 to split, and which of these tracks are saved already?"""
+    video_id, track_list = video_and_tracks(body())
+    s = settings.load()
+    folders = {s["save_dir"], str(config.DOWNLOAD_DIR)}
+    done = tracklib.saved_tracks(folders, video_id)
+    return jsonify(
+        has_mp3=tracklib.find_source(folders, video_id) is not None,
+        saved=[any(name == t["title"] for _, name in done.get(t["start"], [])) for t in track_list])
+
+
+@app.post("/api/tracks/save")
+def save_tracks():
+    data = body()
+    video_id, track_list = video_and_tracks(data)
+    only = data.get("only")
+    if only is not None and (type(only) is not int or not 0 <= only < len(track_list)):
+        abort(400, description="Unknown track.")
+    options = settings.load()
+    try:
+        settings.validate_dir(options["save_dir"])
+    except settings.SettingsError as exc:
+        return jsonify(error=f"Save folder problem: {exc}"), 400
+    if ytdlp.module is None or not media.ffmpeg_available():
+        return jsonify(error="yt-dlp and ffmpeg must be installed (see README)."), 500
+    folders = {options["save_dir"], str(config.DOWNLOAD_DIR)}
+    if only is None and tracklib.find_source(folders, video_id) is None:
+        return jsonify(error="Save the MP3 first, then split it."), 409
+    return jsonify(job_id=jobs.start_tracks(video_id, options, track_list, only)), 202
 
 
 @app.get("/api/jobs/<job_id>")

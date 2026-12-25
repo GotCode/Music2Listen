@@ -2,7 +2,7 @@
 import os
 
 APP_NAME = "Music2Listen"
-VERSION = "4.1.0"
+VERSION = "4.2.0"
 from pathlib import Path
 
 HOST = os.environ.get("M2L_HOST", "127.0.0.1")
@@ -19,7 +19,7 @@ ALLOWED_BITRATES = (192, 224, 256, 320)
 DEFAULT_BITRATE = 192
 ENCODED_BY = "Music2Listen"
 
-MAX_DURATION_SEC = int(os.environ.get("M2L_MAX_DURATION", str(3 * 60 * 60)))   # per video
+MAX_DURATION_SEC = int(os.environ.get("M2L_MAX_DURATION", str(6 * 60 * 60)))   # per video
 MAX_PLAYLIST_ITEMS = int(os.environ.get("M2L_MAX_PLAYLIST", "300"))
 MAX_CONCURRENT_JOBS = 2
 JOB_TTL_SEC = 60 * 60

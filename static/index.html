@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Music2Listen</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=4.1.0">
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=4.2.0">
   <meta name="theme-color" content="#0f1115">
-  <link rel="stylesheet" href="/static/style.css?v=4.1.0">
+  <link rel="stylesheet" href="/static/style.css?v=4.2.0">
 </head>
 <body>
   <main class="wrap">
     <header>
       <div class="title-row">
-        <h1><img src="/static/icon.png?v=4.1.0" alt="" class="logo">Music2Listen</h1>
+        <h1><img src="/static/icon.png?v=4.2.0" alt="" class="logo">Music2Listen</h1>
         <button id="options-btn" type="button" class="options-btn" aria-controls="options-tab" aria-expanded="false">⚙ Options</button>
       </div>
       <p class="sub">Paste a YouTube video or playlist link, play it, and save it as MP3 music (192–320 kbps) or MP4 video — with cover art, lyrics and song details filled in.</p>
@@ -90,7 +90,7 @@
             <button id="update-btn" type="button">Update yt-dlp</button>
             <span class="muted small">Gets the newest YouTube downloader if links stop working.</span>
           </div>
-          <p class="muted small about-line" hidden>Saving to <span id="save-dir-label">Downloads</span> · v<span id="app-ver">4.1.0</span> · yt-dlp <span id="ver">?</span></p>
+          <p class="muted small about-line" hidden>Saving to <span id="save-dir-label">Downloads</span> · v<span id="app-ver">4.2.0</span> · yt-dlp <span id="ver">?</span></p>
           <div class="settings-foot">
             <p id="settings-msg" class="msg" role="status"></p>
             <button id="settings-reset-btn" type="button" class="link">Reset to defaults</button>
@@ -116,6 +116,30 @@
         <button id="save-btn" type="button" class="primary">Save MP3</button>
         <button id="cancel-btn" type="button" hidden>Cancel</button>
       </div>
+      <div id="track-tools" class="track-tools" hidden>
+        <button id="split-btn" type="button" class="wide" disabled>✂ Split Song Track</button>
+        <p id="split-hint" class="muted small"></p>
+        <div class="row">
+          <button id="tracks-btn" type="button" aria-controls="tracks-panel" aria-expanded="false">Media Tracks</button>
+          <button id="chapters-btn" type="button" aria-controls="chapters-panel" aria-expanded="false">Download Chapters</button>
+        </div>
+        <div id="tracks-panel" hidden>
+          <label for="tracks-text">Paste the tracks: a time and a name for each one</label>
+          <textarea id="tracks-text" rows="7" maxlength="50000" spellcheck="false"
+            placeholder="00:00 - Track 1 - First song&#10;03:28 - Track 2 - Second song"></textarea>
+          <p id="tracks-msg" class="msg" role="status"></p>
+          <ul id="tracks-preview" class="tracks-preview"></ul>
+        </div>
+        <div id="chapters-panel" class="playlist-box" hidden>
+          <div class="playlist-head">
+            <span>Chapters</span>
+            <span id="chapters-source" class="muted small"></span>
+          </div>
+          <p id="chapters-empty" class="muted chapters-note">This video has no chapters. Paste a list in Media Tracks.</p>
+          <ol id="chapters" class="playlist"></ol>
+          <p id="chapters-msg" class="msg chapters-note" role="status"></p>
+        </div>
+      </div>
       <div id="progress-wrap" hidden>
         <div class="progress"><div id="progress-bar"></div></div>
         <p id="progress-text" class="muted" role="status"></p>
@@ -127,12 +151,13 @@
     </div>
 
     <footer>
-      <p class="credit">Version <span id="credit-ver">4.1.0</span> - 2026 created by Code4Food - enjoy!</p>
+      <p class="credit">Version <span id="credit-ver">4.2.0</span> - 2026 created by Code4Food - enjoy!</p>
       <p class="muted small legal">Respect copyright laws. Only download media that is free to use or that you have permission to download.</p>
     </footer>
   </main>
 
-  <script src="/static/app.js?v=4.1.0"></script>
+  <script src="/static/app.js?v=4.2.0"></script>
+  <script src="/static/tracks.js?v=4.2.0"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

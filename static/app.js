@@ -138,6 +138,7 @@ function showOptions(open) {
   $("#options-btn").hidden = open;          // hidden while Options is open; Done closes the view
   $("#options-btn").classList.toggle("active", open);
   if (!open && dirty.has("save_dir")) { dirty.delete("save_dir"); saveSetting("save_dir"); }
+  if (!open && current) refreshStatus();   // the save folder may have changed
   window.scrollTo({ top: 0 });
 }
 $("#options-btn").addEventListener("click", () => showOptions(!document.body.classList.contains("show-options")));
@@ -345,6 +346,7 @@ function showInfo(info) {
     ? ["Playlist", info.uploader, `${info.count} videos`].filter(Boolean).join(" · ")
     : [info.uploader, fmtDuration(info.duration)].filter(Boolean).join(" · ");
   refreshSaveBtn();
+  showTrackTools(info);
   (info.notes || []).forEach((n) => $("#notes").appendChild(li(n)));
   $("#video-section").hidden = false;
 }
@@ -387,6 +389,7 @@ async function startSave() {
     $("#save-btn").disabled = false;
     refreshSaveBtn();
     $("#cancel-btn").hidden = true;
+    refreshStatus();                       // a new MP3 can now be split
     checkHealth();
   }
 }
@@ -418,7 +421,7 @@ function renderJob(job) {
   const total = job.total || 1, done = Math.max(0, (job.index || 1) - 1);
   const overall = job.total > 1 ? ((done + (job.progress || 0) / 100) / total) * 100 : (job.progress || 0);
   const phase = { preparing: "Preparing…", downloading: "Downloading", converting: "Converting…",
-                  "encoding video": "Encoding video" }[job.phase] || "";
+                  "encoding video": "Encoding video", splitting: "Splitting…" }[job.phase] || "";
   const prefix = job.total > 1 ? `Song ${job.index} of ${job.total}: ` : "";
   updateProgress(overall, `${prefix}${phase}${["downloading", "encoding video", "converting"].includes(job.phase) ? " " + (job.progress || 0) + "%" : ""}`);
 }
