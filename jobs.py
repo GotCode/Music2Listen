@@ -11,9 +11,11 @@ import uuid
 from pathlib import Path
 
 import config
+import id3lite
 import logbook
 import media
 import settings
+import tracks as tracklib
 from updater import ytdlp
 from urls import playlist_url, sanitize_filename, unique_stem, video_url, VIDEO_ID_RE
 
@@ -124,6 +126,7 @@ class JobStore:
         self._jobs: dict[str, dict] = {}
         self._lock = threading.Lock()
         self._save_lock = threading.Lock()
+        self._source_lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(config.MAX_CONCURRENT_JOBS)
 
     # ---- state helpers ----
@@ -151,7 +154,7 @@ class JobStore:
             job = self._jobs.get(jid)
             if not job:
                 return None
-            snap = {k: v for k, v in job.items() if k not in ("updated", "cancel", "options")}
+            snap = {k: v for k, v in job.items() if k not in ("updated", "cancel")}
             snap["items"] = [dict(i) for i in job["items"]]
             snap["notes"] = list(job["notes"])
             return snap
@@ -175,15 +178,23 @@ class JobStore:
                 del self._jobs[jid]
 
     def start(self, target: dict, options: dict) -> str:
+        return self._launch(target["mode"], self._run, target, options)
+
+    def start_tracks(self, video_id: str, options: dict, track_list: list[dict],
+                     only: int | None = None) -> str:
+        """Cut a video's MP3 into tracks: all of them, or just number `only` (a chapter)."""
+        return self._launch("tracks", self._run_tracks, video_id, options, track_list, only)
+
+    def _launch(self, mode: str, worker, *args) -> str:
         self.purge()
         jid = uuid.uuid4().hex
         with self._lock:
-            self._jobs[jid] = {"status": "queued", "mode": target["mode"], "title": None,
+            self._jobs[jid] = {"status": "queued", "mode": mode, "title": None,
                                "total": 0, "index": 0, "phase": None, "progress": 0,
                                "items": [], "notes": [], "out_dir": None,
                                "saved": 0, "failed": 0, "cancel": False,
-                               "options": options, "updated": time.time()}
-        threading.Thread(target=self._run, args=(jid, target, options), daemon=True).start()
+                               "updated": time.time()}
+        threading.Thread(target=worker, args=(jid, *args), daemon=True).start()
         return jid
 
     # ---- worker ----
@@ -250,6 +261,121 @@ class JobStore:
             except Exception as exc:  # noqa: BLE001
                 self._set(jid, status="error", phase=None, error=friendly_error(exc))
                 logbook.error("save job", f"{target.get('list_id') or target.get('video_id')}: {friendly_error(exc)}")
+
+    # ---- tracks / chapters ----
+    def _run_tracks(self, jid: str, video_id: str, opts: dict, track_list: list[dict],
+                    only: int | None) -> None:
+        with self._slots:
+            work = None
+            try:
+                self._set(jid, status="running", phase="preparing")
+                note = lambda m: self._note(jid, m)  # noqa: E731
+                cancelled = lambda: self._cancelled(jid)  # noqa: E731
+                folders = {opts["save_dir"], str(config.DOWNLOAD_DIR)}
+
+                source = tracklib.find_source(folders, video_id)
+                if not source:
+                    if only is None:
+                        raise ValueError("Save the MP3 first, then split it.")
+                    source = self._fetch_source(jid, video_id, opts, note, cancelled)
+
+                frames = id3lite.frame_map(source)
+                video_title = tracklib.frame_text(frames, "TIT2") or source.stem
+                channel = tracklib.frame_text(frames, "TPUB")
+                artist = tracklib.frame_text(frames, "TPE1") or channel
+                out_dir = Path(opts["save_dir"])
+                if opts["subfolder"]:       # same folder rule as a playlist
+                    out_dir = out_dir / sanitize_filename(video_title, 100)
+                wanted = list(enumerate(track_list))
+                if only is not None:
+                    wanted = [wanted[only]]
+                with self._lock:
+                    self._jobs[jid].update(title=video_title, total=len(wanted), out_dir=str(out_dir),
+                                           items=[{"title": t["title"], "status": "pending"}
+                                                  for _, t in wanted])
+
+                duration = tracklib.duration_of(source)
+                existing = tracklib.saved_tracks(folders, video_id)
+                work = make_work_dir()
+                cover = tracklib.extract_cover(source, work)
+                for idx, (number, track) in enumerate(wanted):
+                    if cancelled():
+                        raise Cancelled()
+                    self._set(jid, index=idx + 1, progress=0, phase="splitting")
+                    self._item(jid, idx, status="working")
+                    try:
+                        hit = next((p for p, name in existing.get(track["start"], [])
+                                    if name == track["title"] and p.parent == out_dir), None)
+                        if hit:
+                            res = {"filename": hit.name, "path": str(hit), "files": [hit.name],
+                                   "warnings": ["already saved"]}
+                        else:
+                            tags = media.build_tags(title=track["title"], artist=artist, album=video_title,
+                                                    channel=channel,
+                                                    track=f"{number + 1}/{len(track_list)}")
+                            res = self._cut_one(source, track, duration, tags, cover, video_id,
+                                                out_dir, work, opts, cancelled)
+                        self._item(jid, idx, status="saved", error=None, **res)
+                        with self._lock:
+                            self._jobs[jid]["saved"] += 1
+                    except (Cancelled, media.FFmpegCancelled) as exc:
+                        self._item(jid, idx, status="cancelled")
+                        raise Cancelled() from exc
+                    except Exception as exc:  # noqa: BLE001 - keep going with the other tracks
+                        self._item(jid, idx, status="error", error=friendly_error(exc))
+                        logbook.error("split", f"{video_id} at {track['start']}s: {friendly_error(exc)}")
+                        with self._lock:
+                            self._jobs[jid]["failed"] += 1
+
+                job = self.get(jid) or {}
+                self._set(jid, status="done" if job.get("saved") else "error", phase=None, progress=100,
+                          error=None if job.get("saved") else "Nothing could be saved.")
+            except Cancelled:
+                self._set(jid, status="cancelled", phase=None)
+            except Exception as exc:  # noqa: BLE001
+                self._set(jid, status="error", phase=None, error=friendly_error(exc))
+                logbook.error("split job", f"{video_id}: {friendly_error(exc)}")
+            finally:
+                if work:
+                    shutil.rmtree(work, ignore_errors=True)
+
+    def _cut_one(self, source: Path, track: dict, duration: float | None, tags: dict,
+                 cover: Path | None, video_id: str, out_dir: Path, work: Path, opts: dict,
+                 cancelled) -> dict:
+        start, end = track["start"], track["end"]
+        if duration and start >= duration - 1:
+            raise ValueError("This track starts after the end of the song.")
+        if end is not None and duration and end >= duration:
+            end = None
+        piece = work / "track.mp3"
+        tracklib.cut(source, piece, start, end, tags, cover, video_id, cancelled)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with self._save_lock:
+            stem = unique_stem(out_dir, sanitize_filename(track["title"]))
+            place_file(piece, out_dir / f"{stem}.mp3")
+            files = [f"{stem}.mp3"]
+            if opts["cover"] and tracklib.copy_cover(cover, out_dir / f"{stem}.jpg"):
+                files.append(f"{stem}.jpg")
+        return {"filename": files[0], "path": str(out_dir / files[0]), "files": files, "warnings": []}
+
+    def _fetch_source(self, jid: str, video_id: str, opts: dict, note, cancelled) -> Path:
+        """No saved MP3 yet (chapter download): get the video's audio once and keep it in the
+        temp folder for a day, so further chapters are cut from it without downloading again."""
+        root = Path(tempfile.gettempdir()) / "Music2Listen" / "sources"
+        cache = root / f"{video_id}-{opts['bitrate']}"
+        with self._source_lock:
+            for old in (root.iterdir() if root.is_dir() else []):
+                if old != cache and time.time() - old.stat().st_mtime > 24 * 3600:
+                    shutil.rmtree(old, ignore_errors=True)
+            ready = next(iter(sorted(cache.glob("*.mp3"))), None) if cache.is_dir() else None
+            if ready:
+                return ready
+            with self._lock:
+                self._jobs[jid].update(total=1, index=1, items=[{"title": None, "status": "working"}])
+            options = {**opts, "format": "mp3", "lyrics": False, "cover": False}
+            res = with_self_healing(
+                lambda: self._save_one(jid, 0, video_id, cache, options, None, None), note, cancelled)
+            return Path(res["path"])
 
     def _resolve_playlist(self, list_id: str) -> dict:
         with ytdlp.use() as yt_dlp:

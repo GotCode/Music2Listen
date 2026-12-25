@@ -1,6 +1,6 @@
-# Music2Listen — Architecture Spec (v4.1.0)
+# Music2Listen — Architecture Spec (v4.2.0)
 
-*Version 4.1.0 - 2026 created by Code4Food - enjoy!*
+*Version 4.2.0 - 2026 created by Code4Food - enjoy!*
 
 ## 1. Requirements
 
@@ -54,6 +54,9 @@
 | T4 | Fall back to the posted default quality (4.1) | If yt-dlp reports "Requested format is not available" for the chosen video quality (MP4) or for the audio-only stream (MP3), `_save_one` re-opens the video without a `format` (yt-dlp's default = best as posted, merged to MP4) and adds the note "chosen quality not offered - saved the posted default quality"; logged as INFO |
 | T5 | Options view & footer (4.1) | Save-folder button renamed **Use Download Folder**; the "Saving to … · v… · yt-dlp …" line is hidden (kept in the DOM for scripts); *Update yt-dlp* moved to its own row; the **⚙ Options** button is hidden while Options is open and **Done** (or Esc) closes it; footer: "Respect copyright laws. Only download media that is free to use or that you have permission to download." centred |
 | I2 | App icon: ear with music notes flying in | Original SVG → multi-size ICO (16–256 px; simplified art ≤ 32 px); favicon + page logo |
+| M1 | Media Tracks: paste a track list (4.2) | `tracks.parse()` behind `POST /api/tracks/parse`: markdown links are reduced to their text, times must increase (a smaller one is part of a title), "Track N -" is dropped, `end` = next start. UI in `static/tracks.js` |
+| M2 | Split Song Track (4.2) | `jobs._run_tracks`: source = newest saved MP3 whose `WOAS` link is this video without `&t=`; `tracks.cut()` copies each range (`-c:a copy`) into `<save folder>/<video title>/<track>.mp3` (same `subfolder` rule as playlists) |
+| M3 | Download Chapters and saved marks (4.2) | Pasted tracks, else YouTube `chapters` from `/api/info`. One click = one job (`only`). Without a saved MP3 the audio is fetched once into `<temp>/Music2Listen/sources` (kept 24 h). Each cut file's `WOAS` is the video link plus `&t=<start>`; `POST /api/tracks/status` reads these to mark saved chapters (start and title must match), so there is no database |
 
 ## 2. Component diagram
 
@@ -141,8 +144,11 @@ Permanent errors (no retry/update): private, unavailable, removed, members-only,
 | `POST /api/settings` | any subset of `{save_dir, format, bitrate, video_bitrate, author, lyrics, cover, subfolder, autosave}` | `{settings}` or `400 {error}` |
 | `POST /api/settings/reset` | `{}` | `{settings}` (defaults) |
 | `POST /api/pick-folder` | `{}` | `{path}` (null if cancelled) |
-| `POST /api/info` | `{url}` | video: `{type:"video", video_id, list_id, title, uploader, duration, filename, notes}` · playlist: `{type:"playlist", list_id, video_id, start_index, title, uploader, count, entries[≤50], folder, notes}` |
+| `POST /api/info` | `{url}` | video: `{type:"video", video_id, list_id, title, uploader, duration, chapters[{start,end,title}], filename, notes}` · playlist: `{type:"playlist", list_id, video_id, start_index, title, uploader, count, entries[≤50], folder, notes}` |
 | `POST /api/download` | `{url}` (options come from saved settings) | `202 {job_id}` |
+| `POST /api/tracks/parse` | `{text}` | `{tracks[{start,end,title}], video_id}` |
+| `POST /api/tracks/status` | `{url, tracks[]}` | `{has_mp3, saved[]}` |
+| `POST /api/tracks/save` | `{url, tracks[], only?}` | `202 {job_id}` — split all, or one chapter; `409` if splitting without a saved MP3 |
 | `GET /api/jobs/<id>` | — | `{status, mode, title, total, index, phase, progress, saved, failed, out_dir, notes[], items[{title,status,filename,path,files[],warnings[],error}], error?}` |
 | `POST /api/jobs/<id>/cancel` | `{}` | `{ok}` |
 | `POST /api/update-ytdlp` | `{}` | `{ok, message, version}` |
@@ -153,7 +159,7 @@ Permanent errors (no retry/update): private, unavailable, removed, members-only,
 | `POST /api/shutdown` | `{force?}` | `{ok}`; `409` while saving unless forced — used by a newer copy to replace an older one |
 | `GET /manifest.webmanifest` | — | web app manifest (name, icons 192/512) |
 
-Job status: `queued → running (phase: preparing|downloading|encoding video|converting) → done | error | cancelled`.
+Job status: `queued → running (phase: preparing|downloading|encoding video|converting|splitting) → done | error | cancelled`.
 All POSTs require `Content-Type: application/json`; errors are `{error}`.
 
 ## 7. Safety & security controls
@@ -172,7 +178,7 @@ All POSTs require `Content-Type: application/json`; errors are `{error}`.
 | Long video encodes | 4 h FFmpeg cap, Cancel kills the encoder, `-preset veryfast` |
 | Path traversal / bad names | Sanitized titles (illegal/control chars, reserved names, length); fixed output dirs |
 | Overwrites | Unique stem across `.mp3`/`.jpg`/`-lyric.txt` under a lock |
-| Oversized downloads | Cover ≤ 10 MB, captions ≤ 5 MB, video ≤ 3 h, request ≤ 16 KB |
+| Oversized downloads | Cover ≤ 10 MB, captions ≤ 5 MB, video ≤ 6 h, request ≤ 64 KB |
 | XSS from titles/captions | UI uses `textContent` only; strict CSP; no inline script |
 | Leftovers | Temp dirs always removed; finished jobs purged after 1 h |
 | File permissions (Windows) | `tempfile.mkdtemp()` uses mode 0o700, which on Python ≥ 3.13 applies an owner-only ACL (SYSTEM, Administrators, OWNER RIGHTS) that moved files keep → iTunes "no permission". Fix: `make_work_dir()` uses `%TEMP%\Music2Listen\<uuid>` with default mode; `place_file()` copies into the destination (new file inherits the folder's ACL) then deletes the temp copy |
@@ -194,7 +200,8 @@ music2listen/
 ├── library.py      'Update saved songs': add missing art, fix lyrics, clear comments
 ├── logbook.py      Music2Listen.log: timestamped operation errors (T3)
 ├── media.py        cover fetch, FFmpeg runner (progress/cancel), MP3 + MP4 creation, tags
-├── static/         index.html, app.js, style.css
+├── tracks.py       track-list parsing, saved-MP3 lookup, cutting tracks/chapters (M1–M3)
+├── static/         index.html, app.js, tracks.js, style.css
 ├── requirements.txt  flask, yt-dlp[default]
 ├── Setup.cmd       Windows installer entry point
 ├── installer/      Music2Listen.iss (Setup.exe), install.ps1, uninstall.ps1, music2listen.ico,
@@ -247,7 +254,7 @@ Safety: no admin rights; nothing installed without an explicit Y (or `-Yes`); pa
 | Part | How |
 |---|---|
 | Tool | Inno Setup 6.3+ (`Compil32.exe` GUI → Ctrl+F9, or `ISCC.exe`) |
-| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 4.1.0, publisher Code4Food |
+| Identity | Fixed `AppId {269C31B1-BD4A-414F-8F6D-108E15793AAF}` → upgrades replace in place; version 4.2.0, publisher Code4Food |
 | Scope | `PrivilegesRequired=lowest`, `{autopf}` = `%LOCALAPPDATA%\Programs\Music2Listen`; Windows 10+ |
 | Look | Modern wizard, Music2Listen icon, side banner + corner image generated from the icon (`wizard-*.bmp`, 100 % and 200 % sizes) |
 | Tasks | `installdeps` (checked: install missing Python/FFmpeg/Deno with winget — consent given in the wizard) and `desktopicon` |

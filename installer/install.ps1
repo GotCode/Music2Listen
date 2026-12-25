@@ -20,7 +20,7 @@ param(
 # critical cmdlets use -ErrorAction Stop and exit codes are checked explicitly.
 $ErrorActionPreference = 'Continue'
 $AppName    = 'Music2Listen'
-$AppVersion = '4.1.0'
+$AppVersion = '4.2.0'
 $Publisher  = 'Code4Food'
 $Port       = 5000
 $SourceRoot = Split-Path -Parent $PSScriptRoot
@@ -193,7 +193,7 @@ if (-not $RuntimeOnly) {
 Write-Step "Copying app files to $InstallDir"
 try {
 New-Item -ItemType Directory -Force -Path $InstallDir, (Join-Path $InstallDir 'static') -ErrorAction Stop | Out-Null
-$files = @('app.py', 'desktop.py', 'config.py', 'settings.py', 'urls.py', 'jobs.py', 'media.py', 'updater.py', 'captions.py', 'id3lite.py', 'library.py', 'logbook.py',
+$files = @('app.py', 'desktop.py', 'config.py', 'settings.py', 'urls.py', 'jobs.py', 'media.py', 'updater.py', 'captions.py', 'id3lite.py', 'library.py', 'logbook.py', 'tracks.py',
            'requirements.txt', 'README.md', 'ARCHITECTURE.md')
 foreach ($f in $files) { Copy-Item -Path (Join-Path $SourceRoot $f) -Destination $InstallDir -Force -ErrorAction Stop }
 Copy-Item -Path (Join-Path $SourceRoot 'static\*') -Destination (Join-Path $InstallDir 'static') -Recurse -Force -ErrorAction Stop

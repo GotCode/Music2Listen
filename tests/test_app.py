@@ -24,10 +24,10 @@ def log_text() -> str:
 
 
 def test_version_is_consistent():
-    assert config.VERSION == "4.1.0"
+    assert config.VERSION == "4.2.0"
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-    assert "4.0.0" not in html and html.count("4.1.0") == 6
-    assert '#define AppVersion   "4.1.0"' in (ROOT / "installer" / "Music2Listen.iss").read_text(encoding="utf-8")
+    assert "4.1.0" not in html and html.count("4.2.0") == 7
+    assert '#define AppVersion   "4.2.0"' in (ROOT / "installer" / "Music2Listen.iss").read_text(encoding="utf-8")
 
 
 def test_page_opens_on_localhost(client):

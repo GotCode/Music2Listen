@@ -4,7 +4,7 @@ A local web app: paste a YouTube **video or playlist** URL → it plays in the p
 
 Runs entirely on your own computer at `http://localhost:5000` (the server only listens on this PC, 127.0.0.1).
 
-*Version 4.1.0 - 2026 created by Code4Food - enjoy!*
+*Version 4.2.0 - 2026 created by Code4Food - enjoy!*
 
 ## Options (click **⚙ Options** at the top right; saved on your computer)
 
@@ -37,7 +37,7 @@ If a file name already exists, a number is added (`Song (1).mp3`) — nothing is
 
 ## 1. Install (Windows 10/11)
 
-Run **Music2Listen-Setup-4.1.0.exe** (in `dist\`) — a standard Windows setup wizard:
+Run **Music2Listen-Setup-4.2.0.exe** (in `dist\`) — a standard Windows setup wizard:
 
 1. **Welcome → Install folder** (default `%LOCALAPPDATA%\Programs\Music2Listen`, no administrator rights needed).
 2. **Additional tasks**
@@ -48,7 +48,7 @@ Run **Music2Listen-Setup-4.1.0.exe** (in `dist\`) — a standard Windows setup w
 
 You get Start Menu entries (**Music2Listen**, **Uninstall Music2Listen**), an optional Desktop icon and an entry in **Settings → Apps** (standard uninstall). Running a newer Setup upgrades in place and keeps your options. Uninstalling removes the app and its Python environment; your saved music is never touched, and Python/FFmpeg/Deno stay installed. If component setup fails, Setup shows where the log is (`%TEMP%\Music2Listen-install.log`).
 
-Silent install: `Music2Listen-Setup-4.1.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
+Silent install: `Music2Listen-Setup-4.2.0.exe /SILENT` (or `/VERYSILENT`; add `/TASKS="installdeps"` to choose tasks).
 
 **Alternative (script installer):** `Setup.cmd` does the same from a Command Prompt, with Y/N questions in the console.
 
@@ -69,6 +69,20 @@ macOS / Linux / manual: install Python, FFmpeg and Deno, then `./run.sh` (or `ru
 5. If a link can't be looked up or played, the app shows **No right to this downloadable media**; the exact reason is written to `Music2Listen.log`.
 6. Once everything is saved, the **Save** button turns grey and reads **Saved ✓**, so the same file can't be saved twice. Load a different link, or change **Save as** (MP3 / MP4 / both) in Options, to save again. After a cancel or a failed song the button stays active so you can retry.
 
+## Tracks and chapters (single videos)
+
+For a long video that holds several songs. The buttons are under **Save MP3**.
+
+- **Media Tracks** opens a box where you paste a time and a name for each song. Plain lines (`03:28 Song name`), "Name 03:28" lines and pasted link lists (`[03:28](https://…&t=208s) - Track 2 - Song name`) all work. "Track N -" is left out of the names. The list shown under the box is what will be used; a time with no name is called "Track N". Each song runs to the next time, and the last one to the end of the video.
+- **✂ Split Song Track** cuts the MP3 you saved into one MP3 per song. Save the MP3 first. Without a pasted list it uses the video's YouTube chapters.
+- **Download Chapters** lists the songs (your pasted list, or else the YouTube chapters). Click one to play it from there and save just that song. Saved songs are marked **✓ Saved**, also the next time you load the video. If the whole MP3 isn't saved yet, the audio is downloaded once and kept in the temporary folder for a day.
+
+The songs are saved as `<song name>.mp3` in `<save folder>\<video title>\` (directly in the save folder if "Auto create playlist name folder" is off), with the video's cover art and artist, the video title as album, and the track number. They are always MP3, cut without re-encoding. The pasted list is forgotten when the app closes, so keep a copy if you want to use it again.
+
+## Testing
+
+`powershell -ExecutionPolicy Bypass -File ci.ps1` runs the local checks (lint, JavaScript syntax, tests). Run it before opening or merging a pull request.
+
 ## Self-healing when YouTube changes
 
 If an item fails twice for a reason an update could fix, the app automatically runs `pip install -U "yt-dlp[default]"` in its own environment, reloads yt-dlp without restarting, and tries once more (at most once per 10 minutes). **Options → Update yt-dlp** does it on demand.
@@ -81,7 +95,7 @@ If an item fails twice for a reason an update could fix, the app automatically r
 | `M2L_SETTINGS` | `settings.json` in app folder | settings file location |
 | `M2L_PORT` | `5000` | local port |
 | `M2L_PAGE_HOST` | `localhost` | address the page opens at (YouTube refuses many music videos on `127.0.0.1`) |
-| `M2L_MAX_DURATION` | `10800` | longest video allowed (seconds) |
+| `M2L_MAX_DURATION` | `21600` | longest video allowed (seconds) |
 | `M2L_MAX_PLAYLIST` | `300` | most items from one playlist |
 | `M2L_OPEN_BROWSER` | `1` | `0` = don't auto-open the browser |
 
